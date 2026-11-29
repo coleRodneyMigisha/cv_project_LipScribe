@@ -1,0 +1,764 @@
+{
+ "grid_partitions": {
+  "train": {
+   "speakers": [
+    "s1",
+    "s2",
+    "s3",
+    "s5",
+    "s6",
+    "s7",
+    "s8",
+    "s10",
+    "s12",
+    "s13",
+    "s15",
+    "s16",
+    "s17",
+    "s18",
+    "s20",
+    "s22",
+    "s23",
+    "s25",
+    "s27",
+    "s28",
+    "s29",
+    "s30",
+    "s31",
+    "s32",
+    "s33",
+    "s34"
+   ],
+   "utterances": 25891,
+   "M": 14,
+   "F": 12
+  },
+  "test": {
+   "speakers": [
+    "s4",
+    "s9",
+    "s14",
+    "s24"
+   ],
+   "utterances": 3999,
+   "M": 2,
+   "F": 2
+  },
+  "val": {
+   "speakers": [
+    "s11",
+    "s19",
+    "s26"
+   ],
+   "utterances": 3000,
+   "M": 2,
+   "F": 1
+  },
+  "excluded": {
+   "speakers": [
+    "s21"
+   ],
+   "utterances": 0,
+   "M": 0,
+   "F": 1
+  }
+ },
+ "speaker_overlap": {
+  "train&val": 0,
+  "train&test": 0,
+  "val&test": 0
+ },
+ "splits_sha256": "ef3e429b95bc5c5313ff71512b4579075de26ba0b056b2ddf6102d0002729a5d",
+ "sentence_overlap": {
+  "train": {
+   "clips": 25891,
+   "unique_sentences": 25891,
+   "clips_whose_sentence_is_in_train": 25891
+  },
+  "test": {
+   "clips": 3999,
+   "unique_sentences": 3999,
+   "clips_whose_sentence_is_in_train": 0
+  },
+  "val": {
+   "clips": 3000,
+   "unique_sentences": 3000,
+   "clips_whose_sentence_is_in_train": 0
+  }
+ },
+ "slot_balance_train": {
+  "command": {
+   "classes": 4,
+   "max_over_min": 1.03
+  },
+  "colour": {
+   "classes": 4,
+   "max_over_min": 1.0
+  },
+  "preposition": {
+   "classes": 4,
+   "max_over_min": 1.0
+  },
+  "letter": {
+   "classes": 25,
+   "max_over_min": 1.01
+  },
+  "digit": {
+   "classes": 10,
+   "max_over_min": 1.0
+  },
+  "adverb": {
+   "classes": 4,
+   "max_over_min": 1.0
+  }
+ },
+ "slot_balance_test": {
+  "command": {
+   "classes": 4,
+   "max_over_min": 1.04
+  },
+  "colour": {
+   "classes": 4,
+   "max_over_min": 1.0
+  },
+  "preposition": {
+   "classes": 4,
+   "max_over_min": 1.01
+  },
+  "letter": {
+   "classes": 25,
+   "max_over_min": 1.01
+  },
+  "digit": {
+   "classes": 10,
+   "max_over_min": 1.0
+  },
+  "adverb": {
+   "classes": 4,
+   "max_over_min": 1.0
+  }
+ },
+ "face_mesh": {
+  "clips": 33000,
+  "excluded": 170,
+  "by_partition": {
+   "train": 169,
+   "test": 1
+  },
+  "by_speaker": [
+   [
+    "s8",
+    107
+   ],
+   [
+    "s15",
+    18
+   ],
+   [
+    "s1",
+    11
+   ],
+   [
+    "s7",
+    11
+   ],
+   [
+    "s3",
+    9
+   ],
+   [
+    "s6",
+    9
+   ],
+   [
+    "s2",
+    3
+   ],
+   [
+    "s4",
+    1
+   ]
+  ]
+ },
+ "grid_failures": {
+  "B1|clean": {
+   "n": 3998,
+   "perfect_pct": 89.07,
+   "slot_err_pct": {
+    "command": 0.55,
+    "colour": 1.53,
+    "preposition": 0.63,
+    "letter": 7.73,
+    "digit": 0.75,
+    "adverb": 0.6
+   },
+   "letter_share_of_errors_pct": 65.6,
+   "top_letter": [
+    "n>m: 78",
+    "d>b: 36",
+    "v>b: 16",
+    "o>l: 15",
+    "e>u: 14",
+    "p>b: 12",
+    "b>a: 11",
+    "p>a: 9"
+   ]
+  },
+  "B1|-5": {
+   "n": 3998,
+   "perfect_pct": 58.2,
+   "slot_err_pct": {
+    "command": 1.63,
+    "colour": 6.63,
+    "preposition": 8.1,
+    "letter": 26.09,
+    "digit": 7.25,
+    "adverb": 7.03
+   },
+   "letter_share_of_errors_pct": 46.0,
+   "top_letter": [
+    "n>m: 81",
+    "d>b: 45",
+    "v>b: 41",
+    "e>u: 27",
+    "d>v: 24",
+    "p>b: 24",
+    "b>v: 24",
+    "b>a: 20"
+   ]
+  },
+  "P4|clean": {
+   "n": 3998,
+   "perfect_pct": 94.52,
+   "slot_err_pct": {
+    "command": 0.1,
+    "colour": 0.65,
+    "preposition": 0.68,
+    "letter": 2.78,
+    "digit": 1.23,
+    "adverb": 0.7
+   },
+   "letter_share_of_errors_pct": 45.3,
+   "top_letter": [
+    "p>b: 10",
+    "d>b: 9",
+    "n>m: 7",
+    "e>v: 5",
+    "v>b: 5",
+    "v>a: 5",
+    "o>r: 5",
+    "o>i: 5"
+   ]
+  },
+  "P4|-5": {
+   "n": 3998,
+   "perfect_pct": 74.39,
+   "slot_err_pct": {
+    "command": 0.75,
+    "colour": 4.4,
+    "preposition": 4.9,
+    "letter": 12.26,
+    "digit": 6.25,
+    "adverb": 3.48
+   },
+   "letter_share_of_errors_pct": 38.3,
+   "top_letter": [
+    "p>b: 35",
+    "r>i: 14",
+    "d>v: 13",
+    "e>v: 12",
+    "c>t: 12",
+    "s>f: 11",
+    "q>u: 10",
+    "y>i: 8"
+   ]
+  }
+ },
+ "p4_vs_b1_clipwise": {
+  "clean": {
+   "P4_better": 317,
+   "P4_worse": 93,
+   "tie": 3588
+  },
+  "-5": {
+   "P4_better": 1103,
+   "P4_worse": 336,
+   "tie": 2559
+  }
+ },
+ "grammar_sentences_fixed_broken": [
+  555,
+  0
+ ],
+ "gate_at_-5dB": {
+  "wrong_mean": 0.646,
+  "right_mean": 0.707,
+  "n_wrong": 1024
+ },
+ "real_failures": {
+  "twin_v5|ted|clean": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 17.34,
+   "S": 10.1,
+   "D": 4.36,
+   "I": 2.88,
+   "perfect_pct": 23.4,
+   "top_sub": [
+    "the>a: 4",
+    "palm>p: 3",
+    "atoms>atomss: 3",
+    "and>in: 3",
+    "to>a: 3",
+    "in>and: 3",
+    "transformations>transformation: 3",
+    "surely>sure: 3"
+   ],
+   "top_del": [
+    "and: 20",
+    "a: 16",
+    "i: 12",
+    "the: 11",
+    "of: 10"
+   ]
+  },
+  "twin_v5|ted|-10": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 43.81,
+   "S": 21.0,
+   "D": 20.55,
+   "I": 2.26,
+   "perfect_pct": 8.1,
+   "top_sub": [
+    "a>the: 10",
+    "of>that: 5",
+    "in>and: 5",
+    "and>in: 5",
+    "a>to: 4",
+    "at>i: 3",
+    "you>we: 3",
+    "as>is: 3"
+   ],
+   "top_del": [
+    "the: 74",
+    "to: 60",
+    "of: 53",
+    "and: 51",
+    "a: 44"
+   ]
+  },
+  "twin_v5|ted|replace": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 117.41,
+   "S": 82.9,
+   "D": 14.47,
+   "I": 20.04,
+   "perfect_pct": 0.0,
+   "top_sub": [
+    "the>a: 11",
+    "the>that: 11",
+    "the>to: 10",
+    "of>to: 10",
+    "and>the: 9",
+    "to>a: 9",
+    "of>that: 9",
+    "to>the: 8"
+   ],
+   "top_del": [
+    "the: 61",
+    "and: 46",
+    "that: 42",
+    "to: 40",
+    "of: 33"
+   ]
+  },
+  "twin_v5|film|clean": {
+   "n": 41,
+   "words": 256,
+   "WER": 29.3,
+   "S": 16.41,
+   "D": 7.42,
+   "I": 5.47,
+   "perfect_pct": 17.1,
+   "top_sub": [
+    "man>ban: 1",
+    "are>you: 1",
+    "of>are: 1",
+    "hi>did: 1",
+    "dad>or: 1",
+    "okay>you: 1",
+    "youre>you: 1",
+    "wow>well: 1"
+   ],
+   "top_del": [
+    "that: 3",
+    "i: 2",
+    "its: 1",
+    "published: 1",
+    "just: 1"
+   ]
+  },
+  "twin_v5|film|-10": {
+   "n": 41,
+   "words": 256,
+   "WER": 65.62,
+   "S": 22.27,
+   "D": 39.45,
+   "I": 3.91,
+   "perfect_pct": 7.3,
+   "top_sub": [
+    "man>ban: 1",
+    "be>do: 1",
+    "are>you: 1",
+    "of>are: 1",
+    "hi>ask: 1",
+    "dad>what: 1",
+    "okay>you: 1",
+    "quick>good: 1"
+   ],
+   "top_del": [
+    "what: 5",
+    "the: 4",
+    "you: 4",
+    "that: 4",
+    "its: 3"
+   ]
+  },
+  "twin_v5|film|replace": {
+   "n": 41,
+   "words": 256,
+   "WER": 123.83,
+   "S": 82.03,
+   "D": 14.06,
+   "I": 27.73,
+   "perfect_pct": 0.0,
+   "top_sub": [
+    "a>you: 2",
+    "the>stay: 2",
+    "you>know: 2",
+    "theres>s: 1",
+    "no>okay: 1",
+    "need>your: 1",
+    "man>eyes: 1",
+    "because>i: 1"
+   ],
+   "top_del": [
+    "but: 3",
+    "i: 3",
+    "were: 2",
+    "same: 1",
+    "place: 1"
+   ]
+  },
+  "ws_v5|ted|clean": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 18.16,
+   "S": 10.12,
+   "D": 5.36,
+   "I": 2.67,
+   "perfect_pct": 23.0,
+   "top_sub": [
+    "its>it: 7",
+    "as>is: 4",
+    "the>a: 3",
+    "i>and: 3",
+    "to>a: 3",
+    "in>and: 3",
+    "youve>you: 3",
+    "and>in: 3"
+   ],
+   "top_del": [
+    "and: 24",
+    "a: 19",
+    "the: 16",
+    "in: 13",
+    "of: 11"
+   ]
+  },
+  "ws_v5|ted|-10": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 30.59,
+   "S": 16.41,
+   "D": 11.11,
+   "I": 3.07,
+   "perfect_pct": 12.2,
+   "top_sub": [
+    "a>the: 8",
+    "its>it: 7",
+    "as>is: 6",
+    "and>in: 5",
+    "its>is: 4",
+    "i>and: 4",
+    "no>know: 4",
+    "the>a: 3"
+   ],
+   "top_del": [
+    "the: 41",
+    "a: 41",
+    "and: 34",
+    "to: 33",
+    "in: 29"
+   ]
+  },
+  "ws_v5|ted|replace": {
+   "n": 1086,
+   "words": 9160,
+   "WER": 103.26,
+   "S": 70.52,
+   "D": 22.27,
+   "I": 10.47,
+   "perfect_pct": 0.0,
+   "top_sub": [
+    "the>to: 17",
+    "the>a: 14",
+    "the>that: 11",
+    "of>that: 11",
+    "that>the: 10",
+    "of>to: 9",
+    "to>i: 8",
+    "and>the: 8"
+   ],
+   "top_del": [
+    "the: 98",
+    "and: 62",
+    "that: 58",
+    "to: 54",
+    "of: 48"
+   ]
+  },
+  "ws_v5|film|clean": {
+   "n": 41,
+   "words": 256,
+   "WER": 30.08,
+   "S": 14.45,
+   "D": 12.11,
+   "I": 3.52,
+   "perfect_pct": 19.5,
+   "top_sub": [
+    "man>ban: 1",
+    "of>im: 1",
+    "hi>i: 1",
+    "dad>did: 1",
+    "okay>or: 1",
+    "wow>well: 1",
+    "oops>okay: 1",
+    "oh>polish: 1"
+   ],
+   "top_del": [
+    "i: 3",
+    "that: 3",
+    "in: 3",
+    "youre: 2",
+    "its: 1"
+   ]
+  },
+  "ws_v5|film|-10": {
+   "n": 41,
+   "words": 256,
+   "WER": 50.78,
+   "S": 19.53,
+   "D": 29.69,
+   "I": 1.56,
+   "perfect_pct": 12.2,
+   "top_sub": [
+    "man>ban: 1",
+    "of>im: 1",
+    "okay>i: 1",
+    "got>why: 1",
+    "it>i: 1",
+    "all>thinkve: 1",
+    "figured>done: 1",
+    "out>figure: 1"
+   ],
+   "top_del": [
+    "its: 4",
+    "a: 4",
+    "i: 3",
+    "that: 3",
+    "in: 3"
+   ]
+  },
+  "ws_v5|film|replace": {
+   "n": 41,
+   "words": 256,
+   "WER": 108.2,
+   "S": 65.62,
+   "D": 24.61,
+   "I": 17.97,
+   "perfect_pct": 0.0,
+   "top_sub": [
+    "us>you: 2",
+    "a>you: 2",
+    "the>all: 2",
+    "man>okay: 1",
+    "because>i: 1",
+    "we>wish: 1",
+    "came>you: 1",
+    "from>all: 1"
+   ],
+   "top_del": [
+    "its: 3",
+    "i: 3",
+    "and: 3",
+    "you: 2",
+    "were: 2"
+   ]
+  }
+ },
+ "ted_talkwise_clean": {
+  "talks": 67,
+  "lips_help": 19,
+  "lips_hurt": 34,
+  "tie": 14
+ },
+ "ted_talkwise_-10": {
+  "talks": 67,
+  "lips_help": 55,
+  "lips_hurt": 9,
+  "tie": 3
+ },
+ "ws_v5_ted_clean_by_length": {
+  "1-5": {
+   "WER": 29.3,
+   "words": 728
+  },
+  "11+": {
+   "WER": 15.0,
+   "words": 3128
+  },
+  "6-10": {
+   "WER": 18.5,
+   "words": 5304
+  }
+ },
+ "film_title_overlap_v2": {
+  "train&val": 0,
+  "train&test": 0,
+  "val&test": 0
+ },
+ "ted_test": {
+  "clips": 1086,
+  "unique_ids": 1086,
+  "talks": 67,
+  "clips_sharing_a_reference": 0
+ },
+ "examples_lips_rescue": [
+  [
+   7,
+   "flix_ted_test_christine_carter_the_1_minute_secret_to_f_t00107630",
+   "runs despite feeling like the importance of exercise",
+   "",
+   "despite feeling like the importance of exercise"
+  ],
+  [
+   7,
+   "flix_ted_test_jeremy_heimans_what_new_power_looks_like_t00024650",
+   "campaign to address everyday corruption in india",
+   "",
+   "campaign to address everyday corruption in india"
+  ],
+  [
+   7,
+   "flix_ted_test_jeremy_heimans_what_new_power_looks_like_t00273145",
+   "power in the world you ask any activist how",
+   "war wealth",
+   "era in the world you ask any activist garo"
+  ],
+  [
+   8,
+   "flix_ted_test_christine_carter_the_1_minute_secret_to_f_t00164263",
+   "i wasnt willing to be bad at it",
+   "those channel",
+   "i wasnt willing to be bad at it"
+  ],
+  [
+   8,
+   "flix_ted_test_christine_carter_the_1_minute_secret_to_f_t00610997",
+   "simply by allowing myself to be bad at",
+   "",
+   "simply by allowing myself to be bad at"
+  ],
+  [
+   9,
+   "flix_ted_test_richard_dawkins_why_the_universe_seems_so_t00056942",
+   "if you think you understand quantum theory you dont",
+   "fix as climate country very",
+   "if you think you understand quantum theory you dont"
+  ]
+ ],
+ "examples_lips_hurt": [
+  [
+   -4,
+   "flix_ted_test_richard_dawkins_why_the_universe_seems_so_t00673846",
+   "there will be a discomforting variety of realies",
+   "there will be a discomforting variet of realism",
+   "will be be a discomfort variet ofhe"
+  ],
+  [
+   -3,
+   "flix_ted_test_catherine_mohr_surgery_s_past_present_and_t00383000",
+   "work surgeons didnt have a problem with",
+   "work surgeons didnt have a problem with",
+   "work so surgeon she didnt have a problem with"
+  ],
+  [
+   -3,
+   "flix_ted_test_gay_gordon_byrne_you_deserve_the_right_to_t00459747",
+   "third bright light said we cant let anybody have",
+   "bright light so we cant let anybody have",
+   "the group bright right we cant let anybody"
+  ],
+  [
+   -3,
+   "flix_ted_test_lennart_green_close_up_card_magic_with_a__t00587000",
+   "yeah last night i forgot that that was a",
+   "yeah last night i forgot that that was",
+   "yeah last night i that i"
+  ],
+  [
+   -3,
+   "flix_ted_test_lord_nicholas_stern_the_state_of_the_clim_t00154355",
+   "part notwithstanding being the vast",
+   "part not with being the vast",
+   "were apart not withing being the"
+  ],
+  [
+   -3,
+   "flix_ted_test_mark_bittman_what_s_wrong_with_what_we_ea_t00379000",
+   "chickens cows pigs and lambs to",
+   "chickens cows pigs and las",
+   "chicken cow pick and lams"
+  ]
+ ],
+ "examples_replace": [
+  [
+   "flix_ted_test_danielle_wood_6_space_technologies_we_can_t00062357",
+   "the combined effort of a team",
+   "the exciting thing is all this is"
+  ],
+  [
+   "flix_ted_test_danielle_wood_6_space_technologies_we_can_t00169070",
+   "been involved using space technology for decades",
+   "five hours to show you that numbers"
+  ],
+  [
+   "flix_ted_test_danielle_wood_6_space_technologies_we_can_t00291529",
+   "and see examples of just a few",
+   "rather than the sun move the sky"
+  ],
+  [
+   "flix_ted_test_danielle_wood_6_space_technologies_we_can_t00235364",
+   "because the world is engaged in a",
+   "in their direction is of movement in a the"
+  ],
+  [
+   "flix_ted_test_danielle_wood_6_space_technologies_we_can_t00578016",
+   "sustainable development for the benefit of all",
+   "a of of get"
+  ]
+ ]
+}

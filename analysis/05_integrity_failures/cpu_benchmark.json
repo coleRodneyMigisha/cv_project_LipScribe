@@ -1,0 +1,40 @@
+{
+ "torch": "2.14.1+cpu",
+ "threads": 8,
+ "cpu": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+ "B1": {
+  "params_M": 3.55,
+  "float32_MB": 14.2,
+  "median_ms": 15.8,
+  "p95_ms": 17.3,
+  "rtf": 0.0053
+ },
+ "B2 v1": {
+  "params_M": 5.91,
+  "float32_MB": 23.6,
+  "median_ms": 144.3,
+  "p95_ms": 168.1,
+  "rtf": 0.0481
+ },
+ "B2 v2": {
+  "params_M": 15.0,
+  "float32_MB": 60.0,
+  "median_ms": 486.9,
+  "p95_ms": 518.9,
+  "rtf": 0.1623
+ },
+ "B3 v2": {
+  "params_M": 17.89,
+  "float32_MB": 71.6,
+  "median_ms": 514.8,
+  "p95_ms": 936.3,
+  "rtf": 0.1716
+ },
+ "P4": {
+  "params_M": 18.42,
+  "float32_MB": 73.7,
+  "median_ms": 547.1,
+  "p95_ms": 769.5,
+  "rtf": 0.1824
+ }
+}
