@@ -11,7 +11,7 @@ backend on 127.0.0.1:8800 ── quick tunnel ── https://NAME.trycloudflare.
 backend/run_local.sh (cron, every 5 min)
   └ address changed? → backend/publish_backend_url.sh
         1. push ─────────────────────────────────────────▶ branch backend-url
-                                                            (main + backend_url.txt)
+                                                            (one file: backend_url.txt)
         2. POST the deploy hook ──────────────────────────────────────────────────▶ rebuild main:
                                                                                      bash frontend/build_pages.sh
                                                                                      reads backend-url, writes the
@@ -62,10 +62,11 @@ script does not exist on `main`, and builds would fail (the site would keep its 
 Anyone with this URL can make Cloudflare rebuild the site. They cannot change the site, but treat the
 URL as private. If it ever leaks, delete the hook and make a new one (then repeat Part 2).
 
-### 3. Optional: no preview builds for the address branch
+### 3. No preview builds for the address branch
 
-Every time the address changes, Cloudflare also builds a preview of the `backend-url` branch. It does no
-harm, but you can switch it off: **Settings** → **Branch control** (or **Preview branches**) →
+The `backend-url` branch holds only the address file, so Cloudflare's preview build of it fails each time
+the address changes. That harms nothing (production is unaffected), but it clutters the dashboard and
+may email you. Switch it off: **Settings** → **Branch control** (or **Preview branches**) →
 **Custom branches** → add `backend-url` to **Exclude**.
 
 ### 4. Send the hook URL to Cole privately
