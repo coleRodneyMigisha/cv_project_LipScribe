@@ -11,7 +11,7 @@ REPO="https://github.com/coleRodneyMigisha/cv_project_LipScribe.git"
 u=""
 if [ -f backend_url.txt ]; then
   u=$(head -n 1 backend_url.txt)
-elif git fetch -q --depth=1 "$REPO" backend-url 2>/dev/null; then
+elif GIT_TERMINAL_PROMPT=0 timeout 60 git fetch -q --depth=1 "$REPO" backend-url 2>/dev/null; then
   u=$(git show FETCH_HEAD:backend_url.txt 2>/dev/null | head -n 1)
 fi
 if [[ "$u" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]]; then

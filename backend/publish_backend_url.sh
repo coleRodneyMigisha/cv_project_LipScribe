@@ -3,8 +3,8 @@
 #
 #   bash backend/publish_backend_url.sh https://NAME.trycloudflare.com
 #
-# 1. Pushes the address to the backend-url branch: one commit, the latest main plus backend_url.txt.
-#    Built with git plumbing, so the working tree, the index and the checked-out branch are not touched
+# 1. Pushes the address to the backend-url branch: a one-file branch (backend_url.txt only), so the Pages
+#    build fetches it in a moment. Built with git plumbing, so the working tree, the index and the checked-out branch are not touched
 #    (safe to run from the live checkout). Skipped when the branch already holds this address.
 # 2. Calls the Pages deploy hook kept in ~/.config/lipscribe/pages_deploy_hook (a private URL, never in
 #    git), so Cloudflare rebuilds the production site; frontend/build_pages.sh then reads the address.
@@ -19,17 +19,16 @@ if [[ ! "$u" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]]; then
   exit 1
 fi
 
-git fetch -q origin main
 current=""
 if git fetch -q origin backend-url 2>/dev/null; then
   current=$(git show FETCH_HEAD:backend_url.txt 2>/dev/null | head -n 1 || true)
 fi
 if [ "$current" != "$u" ]; then
   blob=$(printf '%s\n' "$u" | git hash-object -w --stdin)
-  tree=$({ git ls-tree origin/main | grep -v $'\tbackend_url.txt$' || true; printf '100644 blob %s\tbackend_url.txt\n' "$blob"; } | git mktree)
+  tree=$(printf '100644 blob %s\tbackend_url.txt\n' "$blob" | git mktree)
   export GIT_AUTHOR_NAME="LipScribe Alienware" GIT_AUTHOR_EMAIL="alienware@lipscribe.invalid"
   export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-  commit=$(git commit-tree "$tree" -p origin/main -m "Backend address for lipscribe.pages.dev: $u")
+  commit=$(git commit-tree "$tree" -m "Backend address for lipscribe.pages.dev: $u")
   git push -q -f origin "$commit:refs/heads/backend-url"
   echo "$(date '+%F %T') pushed $u to the backend-url branch ($(git rev-parse --short "$commit"))"
 fi
