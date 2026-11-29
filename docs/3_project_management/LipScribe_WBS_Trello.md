@@ -995,7 +995,7 @@ The audio-only twin twin_v5 (`runs/flix_v5/flix_v5_fusion_wp_audio_20261116-0000
   - [x] Open and merge the PR `cole` → `main`
   - [x] Full test suite passes on `main`
 - **Done when:** `main` holds all work and `pytest` passes on it.
-- **Status (17 Nov):** PR #58 merged on 16 Nov; `main` was merged into `cole` in PR #64 and `cole` into `main` in PR #65, so `cole` has no commit that `main` lacks. On `main` at `44400b5a`, `pytest` gives 273 passed and 1 skipped (Windows, Python 3.13), and the CI `tests` job passes. Work still open in PRs #68–#70 belongs to F-04, F-05 and F-11.
+- **Status (17 Nov):** PR #58 merged on 16 Nov; `main` was merged into `cole` in PR #64 and `cole` into `main` in PR #65, so `cole` has no commit that `main` lacks. On `main` at `1b5c25ba`, `pytest` gives 273 passed and 1 skipped (Windows, Python 3.13), and the CI `tests` job passes. Work still open in PRs #68–#70 belongs to F-04, F-05 and F-11.
 
 ### F-02 · Ablations X1–X3 on GRID
 - **Owner:** Ainomugisha Faith
