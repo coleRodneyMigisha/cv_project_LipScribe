@@ -7,6 +7,8 @@
 #   bash backend/run_local.sh stop       stop the backend and the tunnel
 #   touch .demo_no_tunnel              keep the backend private (no tunnel)
 #   touch .demo_no_publish             do not update https://lipscribe.pages.dev with new tunnel addresses
+#   : > .demo_code                     open access: an empty .demo_code means no access code is needed
+#                                      (restart the backend after changing the code)
 #
 # Files (not in git): .demo_code (access code), .demo_url (current tunnel address),
 #   .demo_url_published (the address lipscribe.pages.dev was last told about), logs/demo_*.pid
