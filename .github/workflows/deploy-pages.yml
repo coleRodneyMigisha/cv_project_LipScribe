@@ -1,12 +1,5 @@
-# Deploy the demo page to Cloudflare Pages (https://lipscribe.pages.dev). Setup: docs/PAGES_AUTO_DEPLOY.md.
+# Deploy the demo page to Cloudflare Pages (https://lipscribe.pages.dev) whenever main changes it.
 # Uploads only the page files in frontend/ (as frontend/deploy-pages.ps1 does), never the backend code.
-#
-# Runs when:
-#   - main changes the page or this file;
-#   - the Alienware pushes a new quick-tunnel address to the backend-url branch (backend/publish_backend_url.sh);
-#   - someone presses "Run workflow" (Actions -> deploy-pages).
-# The uploaded config.js points the page at the address in backend_url.txt on the backend-url branch, so
-# typing lipscribe.pages.dev is enough; the page asks for the access code once and remembers it.
 #
 # Needs two repository secrets (Settings -> Secrets and variables -> Actions); until both are set,
 # the job skips the upload and passes:
@@ -16,13 +9,9 @@ name: deploy-pages
 
 on:
   push:
-    branches: [main, backend-url]
-    paths: ["frontend/**", ".github/workflows/deploy-pages.yml", "backend_url.txt"]
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/deploy-pages.yml"]
   workflow_dispatch:
-
-concurrency:
-  group: deploy-pages
-  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -37,29 +26,9 @@ jobs:
         run: |
           if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ok=true" >> "$GITHUB_OUTPUT";
           else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::notice::Cloudflare secrets not set; skipping the Pages upload."; fi
-      - name: Find the backend address
-        id: backend
-        run: |
-          if [ -f backend_url.txt ]; then u=$(head -n 1 backend_url.txt)
-          elif git fetch -q --depth=1 origin backend-url 2>/dev/null; then u=$(git show FETCH_HEAD:backend_url.txt 2>/dev/null | head -n 1 || true)
-          else u=""; fi
-          if [[ "$u" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]]; then
-            echo "ws=wss://${u#https://}/ws/live" >> "$GITHUB_OUTPUT"
-            echo "Backend for the page: $u"
-          else
-            echo "ws=" >> "$GITHUB_OUTPUT"
-            echo "::warning::No valid backend address on the backend-url branch; the page will say it is not connected."
-          fi
       - name: Collect the page files
         if: steps.secrets.outputs.ok == 'true'
-        env:
-          WS: ${{ steps.backend.outputs.ws }}
-        run: |
-          mkdir site && cp frontend/index.html frontend/app.js frontend/config.js site/
-          if [ -n "$WS" ]; then
-            printf "\n// Added by deploy-pages.yml from the backend-url branch.\nwindow.LIPSCRIBE_BACKEND = window.LIPSCRIBE_BACKEND || '%s';\n" "$WS" >> site/config.js
-          fi
-          tail -n 3 site/config.js
+        run: mkdir site && cp frontend/index.html frontend/app.js frontend/config.js site/
       - name: Upload to Cloudflare Pages
         if: steps.secrets.outputs.ok == 'true'
         uses: cloudflare/wrangler-action@v3

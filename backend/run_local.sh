@@ -12,8 +12,8 @@
 #   .demo_url_published (the address lipscribe.pages.dev was last told about), logs/demo_*.pid
 #
 # lipscribe.pages.dev: when the tunnel address changes, backend/publish_backend_url.sh pushes it to the
-# backend-url branch and .github/workflows/deploy-pages.yml re-uploads the site with it (docs/PAGES_AUTO_DEPLOY.md).
-# A failed push is retried on the next run (every 5 minutes from cron).
+# backend-url branch and calls the Pages deploy hook; Cloudflare rebuilds the site and frontend/build_pages.sh
+# writes the address into config.js (docs/PAGES_AUTO_DEPLOY.md). A failure is retried on the next run.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p logs
 PORT=8800
