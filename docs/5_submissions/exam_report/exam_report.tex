@@ -1,0 +1,513 @@
+% LipScribe -- final technical report, CSC3118/CSC3218 (Advent 2026)
+% Build: xelatex exam_report; bibtex exam_report; xelatex exam_report (twice)
+\documentclass[12pt,a4paper]{article}
+\usepackage{lipscribe-report}
+\usepackage{fontspec}
+% The exam sheet requires Trebuchet MS, 12 point, 1.5 line spacing, justified.
+% \trebuchetfalse builds a Latin Modern version instead.
+\newif\iftrebuchet\trebuchettrue
+\usepackage{graphicx,amsmath,float,cite,multicol,needspace,flafter}
+\iftrebuchet
+  \setmainfont{Trebuchet MS}\setsansfont{Trebuchet MS}\setmonofont{Consolas}[Scale=0.92]
+  \usepackage[defaultmathsizes,italic]{mathastext}
+  \setstretch{1.44}  % Word's "1.5 lines" for 12-point Trebuchet MS
+\else
+  \setmonofont{Latin Modern Mono}[Scale=0.95]
+  \setstretch{1.241} % one-and-a-half spacing at 12 pt
+\fi
+\usetikzlibrary{arrows.meta,positioning}
+% ---- palette, used only in tables and figures: blue = sound, pink = lips
+\definecolor{lsnavy}{HTML}{16294D}
+\definecolor{lsblue}{HTML}{1F5FBF}
+\definecolor{lspink}{HTML}{D6004F}
+\definecolor{lsgold}{HTML}{B88400}
+\definecolor{lsteal}{HTML}{0B7A75}
+\definecolor{lslight}{HTML}{E4EDF9}
+\definecolor{lsrow}{HTML}{F1F5FB}
+\hypersetup{hidelinks}
+% ---- page
+\geometry{margin=2.0cm,top=2.2cm,bottom=1.9cm}
+\setlength{\parskip}{5pt plus 1pt}
+\AtBeginDocument{\setlength{\headwidth}{\textwidth}}
+\fancyhead[L]{\small LipScribe: final technical report}
+\fancyhead[R]{\small CVDL Group 4}
+\fancyfoot[C]{\small\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+\captionsetup{font={stretch=1.05,footnotesize},labelfont=bf,skip=4pt}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+% ---- headings
+% sections: large capitals over a full-width rule; subsections: bold, no rule; run-in heads: bold italic
+\titleformat{\section}[hang]{\Large\bfseries\setstretch{1}\raggedright}{\thesection}{0.7em}{}[{\vspace{2pt}\titlerule[0.8pt]}]
+\titleformat{\subsection}[hang]{\normalsize\bfseries\setstretch{1}\raggedright}{\thesubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{18pt plus 3pt}{7pt}
+\titlespacing*{\subsection}{0pt}{11pt plus 2pt}{3pt}
+\newcommand{\para}[1]{\textbf{\textit{#1}}}
+% ---- contents
+\setcounter{tocdepth}{1}
+\makeatletter
+\renewcommand{\tableofcontents}{\@starttoc{toc}}
+\renewcommand{\l@section}[2]{\par\vspace{3pt}{\bfseries\@dottedtocline{1}{0em}{1.4em}{#1}{#2}}}
+\renewcommand{\l@subsection}{\@dottedtocline{2}{1.4em}{2em}}
+\makeatother
+% ---- paragraph that states a main point
+\newenvironment{note}[2][]{\par\textbf{#2} }{\par}
+% ---- tables and code
+\newcommand{\code}[1]{{\ttfamily #1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tb}{\footnotesize\setstretch{1.05}\renewcommand{\arraystretch}{1.22}\setlength{\tabcolsep}{4pt}\rowcolors{2}{white}{lsrow}}
+\newcommand{\hd}{\rowcolor{lsnavy}}
+\newcommand{\h}[1]{\textcolor{white}{\bfseries\boldmath #1}}
+\newcommand{\hl}{\rowcolor{lspink!11}}
+\setlist[itemize]{label=\textbullet,leftmargin=1.4em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{label=\arabic*.,leftmargin=1.6em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\begin{document}
+% ------------------------------------------------------------------ (a) title and contributions
+\thispagestyle{empty}
+\begin{center}
+\setstretch{1.1}
+\includegraphics[width=0.58\textwidth]{figures/ucu_logo.png}\par
+\vspace{6pt}{\small Faculty of Engineering, Design and Technology\\ Department of Computing and Technology\par}
+\vspace{8pt}{\bfseries\LARGE LipScribe: Lip-Assisted Speech Recognition\\ for Robust Live Captioning\par}
+\vspace{6pt}{\large Final Technical Report\par}
+\vspace{4pt}{\small CSC3118 / CSC3218 Computer Vision and Deep Learning, Advent 2026\\ Group 4, 29 November 2026\par}
+\end{center}
+
+\begin{table}[H]
+\caption{Team contribution matrix, compiled from the git history and the task cards of the repository.}\label{tab:team}
+\tb
+\begin{tabularx}{\textwidth}{L{2.9cm}L{2.2cm}XL{3.5cm}}
+\hd \h{Member (reg. no.)} & \h{Role} & \h{Implemented components} & \h{Where to look} \\
+Charis Opol (b29654) & Coordinator, training lead & Training loop and configurations, B1 and the first visual encoder, feature extraction and mouth cropping, B1/B2/B3 and Model P training and test runs, frozen-model hashes, repository reorganisation, container build & \code{scripts/train.py}, \code{backend/Dockerfile} \\
+Cole Rodney Migisha (b29657) & Model lead & Pipeline and augmentation, P4 and the ResNet-18 front end, ablations X1 to X3, all training beyond GRID (v0 to v6), decoder, live backend, meeting captions, automatic page deployment & \code{lipscribe/models}, \code{scripts/flix\_*}, \code{backend/} \\
+Ainomugisha Faith (b27518) & Data lead & Corpus verification and repair, alignments, speaker split, crop review sheets, mouth-crop script, short ablation runner & \code{data/splits.csv}, \code{reports/ integrity\_report.csv} \\
+Lisa Lusinga Namugenyi (b30300) & Audio and evaluation lead & Transcript builder, tokenizer, audio preparation, disjoint MUSAN noise pools, final GRID results, gate and fusion analysis & \code{analysis/01\_grid}, \code{scripts/make\_ noise\_splits.py} \\
+Wakisa Isabelle (b30311) & Application lead & Module interfaces, noise mixer and fixed noisy test sets, dataset loader, CTC head, greedy decoder, metrics, first inference engine and application, demo page & \code{frontend/}, \code{docs/INTERFACES.md} \\
+Ansasire Nehum Naamaye (b29785) & QA and live-systems lead & Repository skeleton, pinned environment, environment check, continuous integration, test fixtures, normalisation statistics and their tests & \code{tests/}, \code{.github/workflows} \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+Table~\ref{tab:team} shows at least one owned component per member that can be opened and defended.
+
+\clearpage
+\section*{Contents}
+\begin{multicols}{2}\footnotesize\setstretch{1.05}\setlength{\parskip}{0pt}\tableofcontents\end{multicols}
+
+% ------------------------------------------------------------------ (b) executive summary
+\Needspace{8\baselineskip}
+\section{Executive summary}
+\subsection{Question and answer}
+Can a caption stay readable when the room is too loud to hear the speaker? LipScribe is a captioning system that listens and reads lips together. It was built twice. Model P4 proves the idea on the GRID corpus~\cite{cooke2006}, where every sentence follows one pattern of six words. GRID is not real speech, however: the same model scored 109.2\,\% word error rate (WER) on film clips. Most of the project was therefore spent on the second model, ws\_v5, which captions unscripted English from talks and films. Table~\ref{tab:kpi} gives the principal results.
+
+\begin{table}[H]
+\caption{Principal performance indicators: test WER (\%) of the final models against the project's own audio-only baselines. The TED differences are the tested gains of Table~\ref{tab:real}, so they can differ from the rounded columns by 0.1.}\label{tab:kpi}
+\tb
+\begin{tabularx}{\textwidth}{L{2.6cm}L{2.2cm}rrrX}
+\hd \h{Test set} & \h{Condition} & \h{Sound only} & \h{Sound and lips} & \h{Difference} & \h{Reading} \\
+GRID (P4) & clean & 1.96 & \textbf{1.02} & $-0.94$ & Lips help \\
+GRID (P4) & $-5$\,dB & 9.45 & \textbf{5.34} & $-4.11$ & Lips help \\
+TED (ws\_v5) & clean & \textbf{15.7} & 16.9 & $+1.3$ & Lips cost a little \\
+\hl TED (ws\_v5) & $-10$\,dB & 42.3 & \textbf{28.5} & $-13.8$ & Largest gain, 95\,\% interval $-17.0$ to $-10.5$ \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+
+
+\begin{note}{Main message.} The lips pay off as noise rises and cost a little in quiet. The lowest error is not claimed for clean sound, where the audio-only twin is better.
+\end{note}
+
+\subsection{Access and launch}
+\begin{itemize}
+\item \textbf{Online.} Open \code{https://lipscribe.pages.dev} in a phone or laptop browser and enter the access code, which is given to the examiners separately. The page is static; the models run on the team's GPU machine behind a Cloudflare tunnel.
+\item \textbf{Locally.} Clone the repository, run \code{pip install -r} on \code{requirements.txt} and on the one in \code{backend/}, place the two checkpoint pairs listed in \code{analysis/\allowbreak 00\_overview/\allowbreak models.md}, run \code{backend/run\_local.sh}, and check \code{/health}.
+\item \textbf{Status on 29 November.} The page answered and \code{/health} reported all four models loaded. Live captioning was not re-run for this report because the backend is being changed, so every captioning figure below comes from a dated artifact in the repository.
+\end{itemize}
+
+% ------------------------------------------------------------------ (c) scope and data
+\Needspace{8\baselineskip}
+\section{Problem scope and finalization plan}
+\subsection{User and local relevance}
+The 2024 census counted 1,979,613 people in Uganda aged two and above with difficulty in hearing (4.7\,\%), of whom 287,045 had a lot of difficulty and 44,381 could not hear at all~\cite{ubos2024}. The intended user is a deaf or hard-of-hearing student or worker who reads captions of one English speaker in a lecture, a meeting or a recorded video, where a fan, a generator or a crowd competes with the voice.
+
+\subsection{Operating boundaries}
+Table~\ref{tab:bound} separates the conditions the system was built for from what it does not claim.
+
+\begin{table}[H]
+\caption{Operating boundaries.}\label{tab:bound}
+\tb
+\begin{tabularx}{\textwidth}{L{6.8cm}X}
+\hd \h{Works within} & \h{Does not claim} \\
+One speaker at a time, in English & Identifying people or separating two voices \\
+A mostly frontal face & Reliable lip reading with no sound at all \\
+A webcam, a phone or a video file & Luganda, other local languages, or measured accuracy on Ugandan English \\
+A network connection to the GPU machine & Medical, legal or safety-critical records \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Two-week plan}
+Table~\ref{tab:plan} lists the gaps, the work and the state of each.
+
+\begin{table}[!htb]
+\caption{Two-week finalization plan: gaps, work and state on 29 November.}\label{tab:plan}
+\tb
+\begin{tabularx}{\textwidth}{L{1.0cm}L{4.6cm}XL{3.3cm}}
+\hd \h{Week} & \h{Gap} & \h{Work} & \h{State} \\
+1 & Split and leakage evidence not in one place & Audit script, test manifests, exclusion check & Done (Section~\ref{sec:integrity}) \\
+1 & Analysis tables could not be rebuilt & Two faults fixed, then every table regenerated & Done (Section~\ref{sec:system}) \\
+1 & No failure analysis per word or per condition & Slot errors, confusions, wrong-audio analysis & Done (Section~\ref{sec:eval}) \\
+1 & No resource figures for the models & Parameter counts and CPU forward time & Done; GPU table open \\
+2 & Captioning not re-run after the last backend change & Repeat live, clip and upload runs; record the 3--5 minute video & Open, waits on the fix \\
+2 & No Ugandan speakers; no camera degradation test & Consented recordings, then blur, low light, occlusion and compression sweeps & Open \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+Table~\ref{tab:plan} puts analysis that needs no GPU first. The open rows need people, a camera or the GPU machine, and nothing in this report depends on them.
+
+\Needspace{8\baselineskip}
+\section{Data and integrity audit}\label{sec:integrity}
+\subsection{Sources}
+Five sources feed the project (Table~\ref{tab:data}). Every one is split by what makes its clips alike, never by frame or clip.
+
+\begin{table}[!htb]
+\caption{Provenance, size, partition unit and licence of each source. Licences read on the source pages on 29 November 2026.}\label{tab:data}
+\tb
+\begin{tabularx}{\textwidth}{L{2.4cm}L{2.2cm}XL{2.4cm}L{3.0cm}}
+\hd \h{Source} & \h{Used for} & \h{Size} & \h{Independent unit} & \h{Licence} \\
+GRID~\cite{gridzenodo} & Stage 1 models & 34,000 found, 32,890 pass; train 25,891, validation 3,000, test 3,999 & Speaker: 26 / 3 / 4 & CC BY 4.0 \\
+MUSAN~\cite{snyder2015} & Noise, training and test & 930 files: 651 / 139 / 140 & Noise file & CC BY 4.0 \\
+Films and series & Stage 2 training and test & 1,268 subtitled clips in v2 (1,156 / 69 / 43); 41 test clips after re-cutting & Title & Copyrighted; not redistributed \\
+TED talks & Stage 2 training and test & 37,337 clips from 1,985 talks; 1,094 test rows & Talk (67 in test) & CC BY-NC-ND 4.0; ML use needs a written licence \\
+LibriSpeech~\cite{panayotov2015} & Language model & 40 million words & Text only & CC BY 4.0 \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+
+\para{Licensing.} GRID, MUSAN and LibriSpeech allow this use with credit. TED does not: its terms of use exclude machine-learning use of talks, academic research included, without a separate written licence~\cite{tedterms}. The team had lecturer approval but no such licence, so this is an open breach risk, and replacing TED is the first item of future work. Film clips are copyrighted. Neither TED nor film data is in the repository. Of the pretrained parts, the Auto-AVSR code is Apache 2.0 (its weights may carry the terms of their training data) and WavLM points to CC BY-SA 3.0.
+
+\subsection{GRID quality checks}
+A clip passes when it has 73 to 77 frames, audio and video within 0.040\,s, level above $-60$\,dBFS, at most 0.1\,\% clipped samples, and a face in 90\,\% of frames. Speaker s21 is missing and 108 videos of s8 do not decode. 
+
+\subsection{Leakage and balance}
+The audit script \code{analysis/scripts/integrity\_and\_failures.py} checks the split itself (Table~\ref{tab:audit}).
+
+\begin{table}[!htb]
+\caption{Leakage and balance checks (\code{analysis/05\_integrity\_failures/summary.json}).}\label{tab:audit}
+\tb
+\begin{tabularx}{\textwidth}{L{4.9cm}XL{5.4cm}}
+\hd \h{Check} & \h{Result} & \h{Meaning} \\
+Speakers shared between partitions & 0 in all three pairs & Test speakers are unseen \\
+Test or validation sentences seen in training & 0 of 3,999; 0 of 3,000 & No sentence can be memorised \\
+Class balance, most over least frequent & at most 1.04 in every slot, train and test & No class shortcut in GRID \\
+Noise files shared & 0 by construction (split by file, seed 42) & Test noise is unseen \\
+Film titles shared (v2) & 0 in all three pairs & No actor or scene carries over \\
+Repeated rows in the TED test set & 8 of 1,094 rows (1,086 unique clips) & Small near-duplicate fault, see text \\
+Accepted clips later lost to Face Mesh & 63, one of them in test (s4\_lwiy3n) & 3,998 clips are scored, not 3,999 \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+\begin{note}[lsgold]{Two new findings.} Eight TED test clips were scored twice. Without the repeats, greedy WER of ws\_v5 stays at 18.2\,\% clean and 30.6\,\% at $-10$\,dB, so no conclusion moves. The audit also settles why the reports mention both 3,998 and 3,999 clips.
+\end{note}
+
+\subsection{Remaining bias}
+GRID is studio English with a 51-word vocabulary and four test speakers (two male, two female). TED favours trained speakers on lit stages, and only 7 to 8\,\% of subtitle lines survived the face filters, which selects easy video. The TED train manifest is not in git, so talk overlap was enforced when clips were assigned and could not be re-checked here. The same holds for the noise file list.
+
+% ------------------------------------------------------------------ (d) models
+\Needspace{8\baselineskip}
+\section{Stage 1: controlled experiments on GRID}
+\subsection{The two models}
+Figure~\ref{fig:arch} shows both models. Each takes a 96\,$\times$\,96 mouth crop at 25 frames per second and 16\,kHz sound, and both put a gate between the streams: at every frame it decides how far to trust the sound.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>=Latex,
+  b/.style={draw=lsblue,rounded corners=2pt,fill=lslight,align=center,minimum height=0.86cm,inner sep=3pt},
+  f/.style={b,fill=white,dashed},x=1cm,y=1cm]
+\node[font=\scriptsize\bfseries,color=lsblue,anchor=west] at (-1.2,1.55) {P4 (GRID), 18.4 M parameters};
+\node[b] (a1) at (0,0.85) {log-Mel 80};   \node[b] (a2) at (3.4,0.85) {2 Conv1d + 2-layer\\BiLSTM (from B1)};
+\node[b] (v1) at (0,-0.35) {mouth crops}; \node[b] (v2) at (3.4,-0.35) {Conv3d 5$\times$7$\times$7, ResNet-18\\BiLSTM (from B2 v2)};
+\node[b] (x) at (7.0,0.25) {cross-attention\\both ways, 4 heads}; \node[b] (g) at (9.9,0.25) {gate $g_t$\\per frame}; \node[b] (c) at (12.4,0.25) {CTC, 28\\symbols};
+\draw[->] (a1)--(a2); \draw[->] (v1)--(v2); \draw[->] (a2.east)--(x.north west); \draw[->] (v2.east)--(x.south west); \draw[->] (x)--(g); \draw[->] (g)--(c);
+\node[font=\scriptsize\bfseries,color=lsblue,anchor=west] at (-1.2,-1.3) {ws\_v5 (real speech); dashed = frozen};
+\node[b] (a3) at (0,-2.0) {waveform};   \node[f] (a4) at (3.4,-2.0) {WavLM Base+ fine-tuned\\(twin\_v5, 49.9 Hz to 25 Hz)};
+\node[b] (v3) at (0,-3.2) {mouth crops,\\Auto-AVSR style}; \node[f] (v4) at (3.4,-3.2) {Auto-AVSR encoder\\fine-tuned on our crops};
+\node[b] (g2) at (7.0,-2.6) {gate, 768 channels\\starts at 95\,\% sound}; \node[b] (t) at (9.9,-2.6) {1 transformer\\layer, 8 heads}; \node[b] (c2) at (12.4,-2.6) {CTC, beam,\\4-gram LM};
+\draw[->] (a3)--(a4); \draw[->] (v3)--(v4); \draw[->] (a4.east)--(g2.north west); \draw[->] (v4.east)--(g2.south west); \draw[->] (g2)--(t); \draw[->] (t)--(c2);
+\end{tikzpicture}
+\caption{The two final models. P4 learns its encoders on GRID; ws\_v5 fuses two pretrained encoders that were fine-tuned separately and then frozen.}\label{fig:arch}
+\end{figure}
+
+\subsection{Baselines and training}
+The controlled baselines are B1 (sound only), B2 (lips only: v1 with 3-D convolutions, v2 with a ResNet-18 trunk after a 3-D stem~\cite{stafylakis2017}) and B3 (concatenation). All use CTC~\cite{graves2006}, AdamW at 3e-4, batch 16 and the same noise mixing at clean, 10, 5, 0 and $-5$\,dB. Model P replaces concatenation with cross-attention, the gate and a learned vector that stands in for a missing stream, and it drops the sound (25\,\%) or the lips (15\,\%) during training. P1 (from scratch), P2 and P3 differ from P4 only in where their encoders start.
+
+
+
+\subsection{Results}
+Table~\ref{tab:grid} compares every model on the same clips.
+
+\begin{table}[!htb]
+\caption{GRID test WER (\%), greedy decoding, 3,998 clips of four unseen speakers. P4 with the GRID grammar is the GRID mode of the application.}\label{tab:grid}
+\tb
+\begin{tabularx}{\textwidth}{Xrrrrr}
+\hd \h{Model} & \h{clean} & \h{10 dB} & \h{5 dB} & \h{0 dB} & \h{$-5$ dB} \\
+B1, sound only & 1.96 & 3.02 & 3.79 & 5.44 & 9.45 \\
+B2 v1 / B2 v2, lips only & 23.04 / 32.20 & same & same & same & same \\
+B3 v1, concatenation & 2.41 & 2.88 & 3.36 & 4.29 & 7.35 \\
+B3 v2, concatenation, ResNet-18 & 1.16 & 1.66 & 1.98 & 2.81 & \textbf{5.21} \\
+P1, from scratch & 12.58 & 13.05 & 13.55 & 14.49 & 16.28 \\
+P2, lips encoder warm-started & 18.19 & 18.20 & 18.53 & 18.93 & 19.85 \\
+P3, both warm-started (B2 v1) & 2.13 & 2.67 & 3.27 & 4.33 & 7.30 \\
+\hl \textbf{P4, both warm-started (B2 v2)} & \textbf{1.02} & \textbf{1.53} & \textbf{1.87} & \textbf{2.79} & 5.34 \\
+P4 with grammar & 0.71 & 1.10 & 1.42 & 2.06 & 3.95 \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+The table has three lessons:
+\begin{enumerate}
+\item \textbf{Warm starting mattered most.} The same architecture falls from 12.58\,\% (P1) to 1.02\,\% (P4) on clean sound.
+\item \textbf{Lips-only WER was a poor guide.} B2 v2 is worse than v1 alone, better when fused.
+\item \textbf{Fusion adds tolerance.} B3 v2 is level with P4: the difference at $-5$\,dB is $+0.14$ points [$-0.12$, $+0.41$]. With the lips removed, however, P4 scores 1.88\,\% clean and B3 v2 25.18\,\%; with the sound removed, 31.57\,\% against 75.31\,\%.
+\end{enumerate}
+
+\subsection{Ablations}
+Figure~\ref{fig:abl} shows how P4 learned and what each component adds.
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=\textwidth]{figures/curve_and_ablations.pdf}
+\caption{(a) P4 validation WER over its six epochs, about 4.5 minutes each. (b) WER added by removing one component, with 95\,\% paired bootstrap intervals over clips.}\label{fig:abl}
+\end{figure}
+In Figure~\ref{fig:abl}(a) the error is still falling slightly at epoch 6, when the 30-minute budget ended. Panel (b) says that the 3-D front end matters most in noise ($+2.16$ points at $-5$\,dB), then modality dropout ($+0.98$), then attention and gate ($+0.55$ [0.26, 0.83]). The last gain is real but small, and with grammar decoding it nearly vanishes (X2 3.96\,\% against P4 3.95\,\%).
+
+\Needspace{8\baselineskip}
+\section{Stage 2: from GRID to real speech}\label{sec:real}
+\subsection{Overview of the seven campaigns}
+Figure~\ref{fig:line} shows the path and Table~\ref{tab:flix} lists the seven campaigns. Read downwards, the bottleneck moves from vocabulary to data, labels, encoders and fusion, and each version was chosen to remove the one found before it.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,x=2.33cm,y=1cm]
+\draw[line width=2.5pt,lslight] (-0.4,0)--(6.4,0);
+\foreach \x/\v/\c/\a/\w in {0/v0/lsgrey/Vocabulary/109.2,1/v1/lsgrey/{Amount of\\data}/103.1,2/v2/lsgrey/{Amount of\\data}/103.2,3/v3/lsgold/{Labels,\\encoders}/not scored,4/v4/lspink/{Encoders,\\fusion}/29.7,5/v5/lspink/{Cut\\words}/30.1,6/v6/lsblue/{Wrong\\voice}/48.4}{
+ \node[circle,fill=\c,text=white,font=\footnotesize\bfseries,minimum size=0.82cm,inner sep=0pt] at (\x,0) {\v};
+ \node[align=center,text=\c,font=\scriptsize\bfseries] at (\x,0.78) {\a};
+ \node[align=center] at (\x,-0.74) {\w};}
+\end{tikzpicture}
+\caption{The bottleneck each campaign faced (above) and its clean film WER in \% (below). Grey: GRID architecture. Gold: the wrong labels are found. Pink: pretrained encoders. Blue: the negative result. References differ between v4 and v5, as Table~\ref{tab:flix} notes.}\label{fig:line}
+\end{figure}
+
+\begin{table}[!htb]
+\caption{Training beyond GRID. WER (\%) is clean, greedy, on the film test: 43 clips against subtitles up to v4, 41 re-cut clips with Whisper labels from v5 (beam and language model in brackets).}\label{tab:flix}
+\tb
+\begin{tabularx}{\textwidth}{L{0.7cm}L{4.1cm}XL{2.3cm}L{3.5cm}}
+\hd \h{Run} & \h{Training data} & \h{What changed} & \h{Film WER} & \h{What it taught} \\
+v0 & GRID; then films and GRID & P4 as is; fine-tuned & 109.2; 102.0 & GRID does not transfer \\
+v1 & 193 film clips & 26-setting sweep, 3 seeds & 103.1 & Too little data \\
+v2 & 1,156 film clips & 11 ResNet variations, 3 seeds & 103.2 & More data, same wall \\
+v3 & 41,415 film and TED clips & 11-trial sweep, stopped & not scored & Small encoders, bad labels \\
+v4 & 38,677 clips, relabelled & WavLM, Auto-AVSR, new crops, four fusions & 29.7 & Freeze, gate, warm start \\
+\hl v5 & 37,634 clips, 0.32 s wider & Same recipe, new decoder & 30.1 (27.3) & Edge words remain \\
+v6 & v5 with interference & Silent, replaced, talk-over & 48.4 (47.3) & Robust there, worse clean \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+\subsection{Why GRID was not enough (v0)}
+P4 was run unchanged on 43 clips from three unseen films. It scored 109.2\,\% WER, more errors than words, because it had only ever heard 51 words in one pattern. Fine-tuning on films with GRID mixed in reached 102.0\,\%, while GRID error rose from 0.8 to 2.8\,\%. The architecture had learned a game, not a language.
+
+\subsection{Mining film and TED data}
+Clips were cut from subtitle lines of 0.8 to 3\,s (5\,s for TED) and kept only with exactly one large frontal face, moving lips, no camera cut and a face in 90\,\% of frames. Films gave 305 clips (v1) and then 1,268 clips, or 39.4 minutes (v2). TED gave 37,337 clips from 1,985 talks, whose videos were deleted after mining.
+
+\subsection{More data alone did not work (v1 to v3)}
+v1 swept 26 configurations on 193 training clips and retrained the best with three seeds: 103.1\,$\pm$\,3.8\,\%. v2 had six times the data: 103.2\,$\pm$\,1.8\,\%, and only character error improved (74.5 to 72.5\,\%). The new output layer produced blanks for about 30 epochs, so early stopping needed a patience of 40. v3 swept 11 ResNet settings on 41,415 clips and was stopped after two. Its character error was still near 77\,\%, and lips and sound together did no better than sound: the small GRID sound encoder was the limit.
+
+\subsection{The labels were wrong}
+Zero-shot Auto-AVSR~\cite{ma2023} scored 99\,\% on TED validation, worse than on films, which was implausible. Comparing the subtitles with Whisper~\cite{radford2023whisper} showed why. TED subtitle times had slipped, and the labels disagreed with the speech by 95.3\,\% (train) and 84.3\,\% (test), while film labels disagreed by only 11.6\,\%. All TED clips were relabelled (38,677 of 40,219 training clips kept). 
+
+\begin{note}[lsteal]{Lesson.} Check labels with an independent recogniser before blaming the model.
+\end{note}
+
+TED references are therefore machine references from here on. The film test kept human subtitles as a check up to v4; its re-cut v5 clips also use Whisper labels.
+
+\subsection{Pretrained encoders (v4)}
+The sound encoder became WavLM Base+~\cite{chen2022wavlm}. Its first run overfitted from epoch 3; regularisation brought film WER from 36.9 to 32.1\,\%. The lip encoder became Auto-AVSR. On 142 TED validation clips its zero-shot WER fell from 67.9\,\% on our tight crops to 58.3\,\% zoomed out and 45.3\,\% when crops were remade with its own face alignment, so all 39,000 clips were re-cropped. The trained encoder improved from 72.7 to 48.2\,\% on TED test. 
+\begin{note}[lsteal]{Lesson.} Crop geometry, not training, was the larger fix: match the crop the pretrained model was trained on.
+\end{note}
+
+\subsection{Four fusion attempts (v4)}
+Figure~\ref{fig:road} traces four designs.
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=\textwidth]{figures/road_beyond_grid.pdf}
+\caption{The road beyond GRID. (a) Clean film test against subtitle references; v1 and v2 are means of three seeds. (b) Three fusion designs and the audio-only twin on TED. Greedy decoding.}\label{fig:road}
+\end{figure}
+\begin{itemize}
+
+\item \textbf{Fusion 1} copied P4's cross-attention and ignored the lips: gate near 0.9, 18.1\,\% on clean TED against 17.9\,\% with the lips removed, and no change when the lips were swapped for another clip's. 
+\item \textbf{Fusion 2} anchored the output to the lip stream. It used the lips heavily (36.2\,\% at $-10$\,dB rose to 93.7\,\% with shuffled video) but paid on clean sound: 26.9\,\% against 17.4\,\% for its twin. 
+\item \textbf{Fusion 3} gated the two streams and came within 1.1 points of the twin on clean sound, and its gate fell from 0.46 to 0.35 with noise. 
+\item \textbf{Fusion 4} (ws\_v4) froze the twin's sound path and the lip encoder and started the gate at 95\,\% sound, so the model began as the twin and learned only what the lips add. It matched or beat the twin at every SNR: 17.2\,\% clean, 31.4\,\% at $-10$\,dB.
+\end{itemize}
+
+\subsection{Context and decoding (v5)}
+Clip edges cut words in half, so 0.32\,s was added on each side, 39,582 clips were relabelled and the chain retrained: visual 56.6, twin 32.4, lip-anchored 41.4 and ws\_v5 35.5\,\% mean validation WER. 
+
+\para{Success rule.} We had written down a success rule first (at least one point better both clean and averaged over SNRs). It was \emph{not} met: the clean TED gain over ws\_v4 was 0.74 points [0.17, 1.30], and edge words still failed at 30.6\,\% against 10.8\,\% for inner words. ws\_v5 was kept because it was no worse on TED and matches how the application cuts speech; on films it is level or slightly worse than ws\_v4 (30.1 against 27.0\,\% clean). 
+
+\para{Training and decoder.} The fusion trained for at most 12 epochs (batch 8, two accumulation steps, learning rate 3e-4, weight decay 0.01, patience 4, modality dropout 15\,\% per stream, noise from clean to $-10$\,dB), and epoch 4 was kept. The decoder was then chosen on validation only (language model, two weights and beam width): a 4-gram KenLM~\cite{heafield2011} over 40 million LibriSpeech words plus our transcripts, $\alpha=0.2$, $\beta=1.0$, width 32, which took validation WER from 35.57 to 33.50\,\%.
+
+\subsection{A negative result (v6)}
+To fix sound that belongs to somebody else, 10\,\% silent, 10\,\% replaced and 15\,\% talk-over examples were mixed into training. It worked for that case and ruined clean speech (Section~\ref{sec:eval}), so ws\_v5 was deployed.
+
+% ------------------------------------------------------------------ (e) evaluation
+\Needspace{8\baselineskip}
+\section{Evaluation, explainability and failure analysis}\label{sec:eval}
+\subsection{Held-out results and robustness to noise}
+Figure~\ref{fig:snr} repeats one shape on three data sets: the two curves start close together and the audio-only one climbs faster. On GRID, P4 removes 43.5 to 50.7\,\% of B1's errors. The clip-level interval at $-5$\,dB is $-4.11$ [$-4.49$, $-3.74$] points. Resampling the four speakers instead, which is stricter, gives [$-5.26$, $-2.97$] at $-5$\,dB and [$-1.94$, $+0.05$] on clean sound, so the clean gain is not certain for a new speaker: s14 is slightly worse (1.48 against 1.38\,\%).
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=\textwidth]{figures/wer_vs_snr.pdf}
+\caption{Test WER against noise on GRID, TED (67 unseen talks) and films (41 clips). Scales differ between panels.}\label{fig:snr}
+\end{figure}
+
+
+\begin{table}[!htb]
+\caption{Real speech, test WER (\%), beam search with the language model, scored once. Gain is ws\_v5 minus twin\_v5; intervals from 10,000 paired resamples of talks (TED) or clips (films).}\label{tab:real}
+\tb
+\begin{tabularx}{\textwidth}{Xrrrr@{\hspace{10pt}}rrrr}
+\hd & \multicolumn{4}{c}{\h{TED, 1,094 rows}} & \multicolumn{4}{c}{\h{Films, 41 clips}} \\
+\hd  & \h{clean} & \h{0 dB} & \h{$-5$} & \h{$-10$} & \h{clean} & \h{0 dB} & \h{$-5$} & \h{$-10$} \\
+twin\_v5, sound only & \textbf{15.7} & 21.5 & 29.6 & 42.3 & 27.7 & 39.8 & 53.1 & 64.5 \\
+\hl ws\_v5, sound and lips & 16.9 & \textbf{20.5} & \textbf{24.7} & \textbf{28.5} & \textbf{27.3} & \textbf{34.8} & \textbf{41.8} & \textbf{49.2} \\
+Gain (points) & $+1.3$ & $-1.0$ & $-4.9$ & $-13.8$ & $-0.4$ & $-5.1$ & $-11.3$ & $-15.2$ \\
+Interval, lower & $+0.6$ & $-2.4$ & $-7.0$ & $-17.0$ & $-5.5$ & $-10.7$ & $-17.9$ & $-24.8$ \\
+Interval, upper & $+1.8$ & $+0.3$ & $-2.9$ & $-10.5$ & $+5.3$ & $+0.9$ & $-5.2$ & $-5.6$ \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+\begin{note}[lspink]{Central result (Table~\ref{tab:real}).} At $-5$ and $-10$\,dB the gain excludes zero on both sets; at 0\,dB it does not. On clean TED the lips cost 1.3 points, and that interval also excludes zero. By talk, the lips helped 55 of 67 at $-10$\,dB and hurt 9; on clean sound they helped 19 and hurt 34 (greedy).
+\end{note}
+
+\subsection{What the model looks at}
+The gate in Figure~\ref{fig:gate}(b) is the main diagnostic: its mean falls at every step, from 0.804 clean to 0.691 at $-5$\,dB (Spearman 0.47). 
+
+\para{Attention and shuffled video.} Two probes support the reading that lips matter. Cross-attention maps (Figure~\ref{fig:att}) are roughly diagonal where words are spoken. The shuffled-video probe is the strongest, since it tests cause: in fusion 3 at $-10$\,dB on TED, swapping in another clip's lips raised WER from 35.7 to 70.6\,\%. Grad-CAM was not produced.
+
+\para{Not a confidence score.} The gate is not a confidence score: at $-5$\,dB it is lower on wrong captions (0.646) than right ones (0.707), but the ranges overlap.
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=\textwidth]{figures/slots_and_gate.pdf}
+\caption{(a) Where GRID errors fall. (b) The gate moves from sound towards lips as noise rises. The box is the middle half of 3,998 clips.}\label{fig:gate}
+\end{figure}
+
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=0.62\textwidth]{../../../reports/gate_analysis/attention_heatmap.png}
+\caption{P4 attention for one clean test clip. Bright cells between 0.7 and 2.3\,s lie near the diagonal, so sound and lips attend to each other at about the same time. Bright columns at the clip ends attend to silence.}\label{fig:att}
+\end{figure}
+
+\subsection{Failures on GRID: letters}
+Figure~\ref{fig:gate}(a) shows that the letter slot dominates. Letters fail at 26.1\,\% for B1 and 12.3\,\% for P4 at $-5$\,dB. Clean sound confuses \emph{n} with \emph{m} 78 times for B1 and 7 times for P4, a difference the lips can see. The main survivor in noise is \emph{p} read as \emph{b} (35 times), which look alike on the lips. P4 beat B1 on 1,103 clips, lost on 336 and tied on 2,559. The grammar fixed 555 of 19,990 sentences and broke none.
+
+\subsection{Failures on real speech}
+Figure~\ref{fig:wrong}(b) shows the deployed model's weakest case: if another voice replaces the speaker's, ws\_v5 writes the wrong words (103\,\%) rather than trusting the lips (42\,\% alone). v6 holds 42\,\% there but costs 15.9 points on clean speech. Table~\ref{tab:fail} gives examples.
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=\textwidth]{figures/gain_and_wrong_audio.pdf}
+\caption{(a) Change in WER from adding lips (blue: worse, grey: interval contains zero, pink: better). (b) TED WER when the sound is missing or belongs to another person.}\label{fig:wrong}
+\end{figure}
+
+\begin{table}[!htb]
+\caption{Representative captions from the TED test set (greedy decoding). Noise level in the first column.}\label{tab:fail}
+\tb
+\begin{tabularx}{\textwidth}{L{2.2cm}XL{3.8cm}X}
+\hd \h{Case} & \h{Spoken} & \h{twin\_v5 (sound)} & \h{ws\_v5 (sound and lips)} \\
+Lips rescue, $-10$\,dB & if you think you understand quantum theory you dont & fix as climate country very & if you think you understand quantum theory you dont \\
+Lips hurt, $-10$\,dB & chickens cows pigs and lambs to & chickens cows pigs and las & chicken cow pick and lams \\
+Voice replaced & the combined effort of a team & the exciting thing is all this is just & the exciting thing is all this is \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+The rescue in Table~\ref{tab:fail} shows lips alone carrying a sentence. The loss shows the character-level output inventing near-words when both streams are unsure. Noise mostly deletes words (20.6\,\% for twin\_v5 at $-10$\,dB) and the lips halve that (11.1\,\%). Clips of one to five words fail at 29.3\,\%, those above ten at 15.0\,\%, as short clips have little context and a higher share of cut edges.
+
+\subsection{Out of domain}
+P4 to films (0.7--1\,\% to 109\,\%) and TED to films (16.9 to 27.3\,\% clean) both measure the cost of new conditions. Film clips differ in camera, light and acting, but only 41 clips were tested. Blur, low light, occlusion, compression and Ugandan-accented English were \emph{not} tested.
+
+% ------------------------------------------------------------------ (f) system
+\Needspace{8\baselineskip}
+\section{System, operation and testing}\label{sec:system}
+\subsection{Workflow}
+Figure~\ref{fig:sys} shows the whole path. The user picks Live, Clip or an uploaded video and either mode, then reads the two captions side by side. The page shows how far the model trusted sound or lips at each moment, which is the uncertainty cue offered; no calibrated confidence is shown. A meeting mode posts captions into Zoom and has been tested only with a test token.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>=Latex,b/.style={draw=lsblue,rounded corners=2pt,fill=lslight,align=center,minimum height=0.9cm,inner sep=3pt},x=1cm,y=1cm]
+\node[b] (p) at (-0.5,0) {Browser page\\(Cloudflare Pages)}; \node[b] (s) at (3.5,0) {FastAPI WebSocket\\input checks}; \node[b] (d) at (6.9,0) {PyAV decode\\16 kHz + 25 fps};
+\node[b] (v) at (9.9,0) {Silero VAD\\segments $\leq$ 4 s}; \node[b] (m) at (12.9,0) {MediaPipe face,\\mouth crops};
+\node[b] (w) at (12.9,-1.5) {twin\_v5 + ws\_v5\\(or B1 + P4)}; \node[b] (l) at (9.4,-1.5) {CTC beam + 4-gram\\(or GRID grammar)}; \node[b] (c) at (5.4,-1.5) {captions, gate, crops, errors};
+\draw[->] (p)--node[above]{tunnel}(s); \draw[->] (s)--(d); \draw[->] (d)--(v); \draw[->] (v)--(m); \draw[->] (m)--(w); \draw[->] (w)--(l); \draw[->] (l)--(c); \draw[->] (c.west) -| (p.south);
+\end{tikzpicture}\\[6pt]
+\includegraphics[width=0.54\textwidth]{figures/app_page.png}
+\caption{Inference pipeline (top) and the application page in \emph{Any speech} mode, opened without a backend on 29 November (bottom): both captions, the trust strip and the noise control are visible before a recording.}\label{fig:sys}
+\end{figure}
+
+
+\subsection{Error handling}
+The backend returns named errors that the page explains: no face, no audio, clip too short, unreadable or over-large file (8\,GB or 3\,h), server busy (three sessions, one upload), wrong access code and missing model. Invalid noise levels and meeting links outside zoom.us are refused. If a segment's face fails the rules, its caption falls back to the audio-only model.
+
+\subsection{Speed and resources}
+Table~\ref{tab:ops} gives the measurements on the GPU machine and on a laptop CPU.
+
+\begin{table}[!htb]
+\caption{Operational measurements. GPU figures: RTX 4080 SUPER, 16\,GB, 17 November (\code{backend/README.md}). CPU figures: Ryzen 7 5800U, 29 November, network forward pass for one 3\,s clip only, random weights, 30 runs.}\label{tab:ops}
+\tb
+\begin{tabularx}{\textwidth}{Xr@{\hspace{16pt}}lrrrr}
+\hd \h{On GPU} & \h{Value} & \h{On CPU} & \h{Params (M)} & \h{MB} & \h{Median (ms)} & \h{95th (ms)} \\
+First live words & about 3 s & B1 & 3.55 & 14.2 & 16 & 17 \\
+3 s clip to caption & 2 to 3 s & B2 v2 & 15.00 & 60.0 & 487 & 519 \\
+10 min film captioned & 54 s & B3 v2 & 17.89 & 71.6 & 515 & 936 \\
+Model load & about 30 s & P4 & 18.42 & 73.7 & 547 & 770 \\
+\arrayrulecolor{lsnavy}\hline
+\end{tabularx}
+\end{table}
+Table~\ref{tab:ops} means that uploads run about eleven times faster than real time on the GPU and that P4's network alone needs 0.18 of real time on a laptop CPU. The lips encoder takes almost all of it. Face detection and decoding are excluded on CPU, and ws\_v5 was not timed there. On the 10-minute film the lips path was used for only 1\,\% of segments (WER 39.4 sound only, 39.6 combined): real films rarely show one clean frontal face.
+
+\subsection{Testing and reproducibility}
+\begin{itemize}
+\item \textbf{Tests.} They run in continuous integration on each pull request, and 290 pass locally with one skipped.
+\item \textbf{Parity.} Backend captions matched the evaluation on 64 of 64 batched outputs and 37 of 40 single segments; the three differ by one word.
+\item \textbf{Rebuild.} Rebuilding the analysis on Windows found two faults in this revision: blank lines, one of them above the header, in \code{experiments/results.csv}, and an encoding error in the table builder. Both were fixed, and the GRID bootstrap reproduced exactly.
+\item \textbf{Pinning.} Core dependencies are pinned (a few backend packages still are not), and frozen checkpoints are pinned by SHA-256.
+\item \textbf{Manifests.} The test manifests are in \code{analysis/05\_integrity\_failures}. Weights and film or TED data are not in git, so a full rerun needs access to the GPU machine.
+\end{itemize}
+
+% ------------------------------------------------------------------ (g) conclusion
+\Needspace{8\baselineskip}
+\section{Conclusion, limitations, ethics and future work}
+\subsection{Findings}
+Lips kept captions usable in noise: 1.02 to 5.34\,\% WER on GRID, and $-13.8$ points at $-10$\,dB on unseen TED talks. Three lessons were worth more than any model change: check labels with an independent recogniser, match the pretrained model's crop, and start fusion from the strong stream. They answer the opening question with a condition: yes, when the face is visible and the voice belongs to it.
+
+\subsection{Limitations}
+\begin{enumerate}
+\item No Ugandan or East African accents, and no local languages.
+\item The final TED and film references are Whisper output, not human transcripts.
+\item One seed for P4 and ws\_v5, four GRID test speakers and 41 film clips.
+\item Noise is mixed digitally; people also speak differently in noise.
+\item Camera degradations are untested, and another person's voice defeats the model.
+\item One shared GPU and a tunnel whose address changes: a demonstration, not a service.
+\end{enumerate}
+
+\subsection{Ethics and privacy}
+Faces and voices are personal data. The page asks for the camera, an access code limits use, and a search of the backend found only temporary files for clips and uploads; a formal retention and deletion policy has not been written. Lip reading can be abused for covert listening, so the system needs a cooperating, frontal speaker and is presented as an aid, never evidence. Local test recordings need written consent under Uganda's data protection law.
+
+\subsection{Future work}
+\begin{itemize}
+\item Replace TED with data licensed for machine learning.
+\item Consented Ugandan-English clips from lectures, then camera degradation sweeps.
+\item A voice--face mismatch detector that switches to lips only in that case, which v6 shows is worth 61 points there.
+\item Three seeds, a calibrated confidence and a smaller model for laptops.
+\end{itemize}
+
+{\footnotesize\setstretch{1.0}\setlength{\parskip}{0pt}
+\bibliographystyle{IEEEtran}
+\bibliography{references}}
+\end{document}
