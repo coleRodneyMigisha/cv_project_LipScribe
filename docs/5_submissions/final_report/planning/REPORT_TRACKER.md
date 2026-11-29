@@ -21,10 +21,10 @@ Author queries and what the 23 Nov draft changed: `docs/5_submissions/final_repo
 
 | Item | Status | Evidence |
 |---|---|---|
-| F-03 GRID results and fusion analysis | Landed | `analysis/` (feb2f585), `reports/gate_analysis/`, `reports/model_p_gate_vs_snr.png` |
-| F-04 real-world results | Landed | 62117689, `reports/flix_v5/`, `reports/flix_v6/` |
-| F-05 demo backend | Landed | b02c8138 |
-| F-06 demo frontend | Landed | 2fc375a1 |
+| F-03 GRID results and fusion analysis | Landed | `analysis/` (bf85e280), `reports/gate_analysis/`, `reports/model_p_gate_vs_snr.png` |
+| F-04 real-world results | Landed | 22f21c74, `reports/flix_v5/`, `reports/flix_v6/` |
+| F-05 demo backend | Landed | 12936896 |
+| F-06 demo frontend | Landed | cce69310 |
 | F-07 | Not seen in git log | Ask Nehum |
 | F-08 latency / real-time factor | Not seen in git log | Blocks §06 latency paragraph |
 | F-09 testing / fresh-clone reproducibility | Not seen in git log | Blocks §07 |

@@ -15,7 +15,7 @@ published from this repository.
 
 ## TED: what we did, and what TED's terms say
 
-**What we did.** On 12 Nov 2026, `scripts/ted_harvest.py` (commit `35c9a250`) worked through the
+**What we did.** On 12 Nov 2026, `scripts/ted_harvest.py` (commit `bf2ac98e`) worked through the
 3,040 talks in TED's playlists on TED's own servers. It mined mouth crops, clip audio and subtitle
 text from each talk, then deleted the talk's video, audio and subtitles. The mined clips trained the
 real-world models (Flix v3 to v6), and 67 held-out talks form the TED test set. No TED video, clip or
