@@ -120,7 +120,7 @@ TED (ws\_v5) & clean & \textbf{15.7} & 16.9 & $+1.3$ & Lips cost a little \\
 \subsection{Access and launch}
 \begin{itemize}
 \item \textbf{Online.} Open \code{https://lipscribe.pages.dev} in a phone or laptop browser and enter the access code, which is given to the examiners separately. The page is static; the models run on the team's GPU machine behind a Cloudflare tunnel.
-\item \textbf{Locally.} Clone the repository, run \code{pip install -r} on \code{requirements.txt} and on the one in \code{backend/}, place the two checkpoint pairs listed in \code{analysis/\allowbreak 00\_overview/\allowbreak models.md}, run \code{backend/run\_local.sh}, and check \code{/health}.
+\item \textbf{Locally.} Clone the repository and run \code{bash local/setup.sh}, then \code{bash local/run.sh} (Windows: the \code{.ps1} versions). The GRID models run on the laptop's processor at \code{http://localhost:8800} (\code{docs/\allowbreak LOCAL\_RUN.md}).
 \item \textbf{Status on 29 November.} The page answered and \code{/health} reported all four models loaded. Live captioning was not re-run for this report because the backend is being changed, so every captioning figure below comes from a dated artifact in the repository.
 \end{itemize}
 
@@ -184,7 +184,13 @@ LibriSpeech~\cite{panayotov2015} & Language model & 40 million words & Text only
 \end{tabularx}
 \end{table}
 
-\para{Licensing.} GRID, MUSAN and LibriSpeech allow this use with credit. TED does not: its terms of use exclude machine-learning use of talks, academic research included, without a separate written licence~\cite{tedterms}. The team had lecturer approval but no such licence, so this is an open breach risk, and replacing TED is the first item of future work. Film clips are copyrighted. Neither TED nor film data is in the repository. Of the pretrained parts, the Auto-AVSR code is Apache 2.0 (its weights may carry the terms of their training data) and WavLM points to CC BY-SA 3.0.
+\para{Licensing.} GRID, MUSAN and LibriSpeech allow this use with credit. TED does not: its terms of use exclude machine-learning use of talks, academic research included, without a separate written licence~\cite{tedterms}. TED was a team choice without lecturer or TED approval, so this is an open breach risk; the team asked TED for permission on 30 November (Figure~\ref{fig:tedrequest}), and replacing TED is the first item of future work. Film clips are copyrighted. Neither TED nor film data is in the repository. Of the pretrained parts, the Auto-AVSR code is Apache 2.0 (its weights may carry the terms of their training data) and WavLM points to CC BY-SA 3.0.
+
+\begin{figure}[!htb]
+\centering\includegraphics[width=0.45\textwidth]{figures/ted_request_confirmation.png}
+\caption{TED's confirmation of the team's permission request, 30 November 2026.}
+\label{fig:tedrequest}
+\end{figure}
 
 \subsection{GRID quality checks}
 A clip passes when it has 73 to 77 frames, audio and video within 0.040\,s, level above $-60$\,dBFS, at most 0.1\,\% clipped samples, and a face in 90\,\% of frames. Speaker s21 is missing and 108 videos of s8 do not decode. 
