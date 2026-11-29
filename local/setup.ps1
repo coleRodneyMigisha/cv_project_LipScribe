@@ -15,7 +15,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 Write-Host "== Python 3.12 environment (.venv-local)"
 if (-not (Test-Path ".venv-local\Scripts\python.exe")) { uv venv --python 3.12 .venv-local; if ($LASTEXITCODE) { exit 1 } }
 Write-Host "== Packages (Lite)"
-uv pip install --python .venv-local -r local\requirements-lite.txt
+uv pip install --python .venv-local --extra-index-url https://download.pytorch.org/whl/cpu -r local\requirements-lite.txt
 if ($LASTEXITCODE) { Write-Host "Package installation failed; see the messages above."; exit 1 }
 Write-Host "== Model files"
 & .venv-local\Scripts\python.exe local\fetch_assets.py
