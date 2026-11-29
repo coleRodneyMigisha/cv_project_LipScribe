@@ -2,7 +2,7 @@
 
 > **Live setup since 29 Nov 2026:** the Coolify route below is on hold. The backend runs from
 > `~/Desktop/cv_project_LipScribe` on the Alienware with a Cloudflare quick tunnel (`backend/run_local.sh`,
-> cron every 5 minutes), and https://lipscribe.pages.dev follows the tunnel automatically. Setup, checks
+> cron every 5 minutes), and https://lipscribe.pages.dev (Cloudflare's Git build) follows the tunnel automatically. Setup, checks
 > and day-to-day: [`docs/PAGES_AUTO_DEPLOY.md`](docs/PAGES_AUTO_DEPLOY.md).
 
 This guide takes the demo from the current setup (a backend started by cron on the Alienware and
