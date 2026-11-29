@@ -9,6 +9,7 @@
  *   - the address remembered from an earlier ?backend=...
  *   - ?backend=default                 -> forget the remembered address and use config.js
  *   - ?code=...                        -> the access code, passed on to the backend (remembered)
+ *   - no code, or a wrong one          -> the error box asks for it (remembered); docs/PAGES_AUTO_DEPLOY.md
  * With no backend at all, the page says so instead of recording (DEPLOYMENT.md, step 8).
  * Upload (in Clip mode): the file plays here from disk; the backend asks for the bytes it needs
  * ("need"), and subtitle cues come back in batches ("cues") while the rest uploads.
@@ -34,7 +35,7 @@
     no_audio: ['We couldn’t hear you', 'Check that the browser can use your microphone, then speak a little louder.'],
     clip_too_short: ['That clip was too short', 'Keep recording until the timer reaches 3 seconds and say a whole sentence.'],
     server_busy: ['The Alienware is busy', 'Another recording is being captioned. Wait a few seconds and try again.'],
-    server_unreachable: ['We can’t reach the captioning server', 'The backend may be switched off. Check the address, or open the page without ?backend= to use sample captions.'],
+    server_unreachable: ['We can’t reach the captioning server', 'It may be restarting. Wait a minute, then reload the page.'],
     connection_lost: ['The connection dropped', 'The link to the captioning server was lost. Try again.'],
     no_reply: ['The server didn’t answer', 'Nothing came back in time. Try again in a moment.'],
     camera_denied: ['Camera or microphone blocked', 'Allow camera and microphone for this site in your browser settings, then reload the page.'],
@@ -42,14 +43,14 @@
     camera_busy: ['Your camera is in use', 'Close other apps or tabs using the camera (Zoom, Teams, Meet), then try again.'],
     needs_https: ['This page needs a secure address', 'Browsers only share the camera on https:// pages or on localhost.'],
     unsupported: ['This browser can’t record here', 'Try the latest Chrome, Firefox, Edge or Safari.'],
-    bad_code: ['Wrong access code', 'Open the link with ?code=… that the team gave you.'],
+    bad_code: ['Enter the access code', 'Type the access code the team gave you. This browser will remember it.'],
     bad_file: ['We couldn’t read that file', 'Try an .mp4, .mkv, .mov or .webm video with sound.'],
     file_too_large: ['That file is too big', 'Files up to 8 GB (about 3 hours) can be captioned.'],
     grid_too_long: ['GRID sentences takes short clips', 'Upload a clip of up to 10 seconds, or switch to Any speech for longer videos.'],
     no_meeting_audio: ['The shared screen has no sound', 'Share again and tick “Share tab audio” (or “Share system audio” on Windows), or pick a sound device under “Meeting sound from”.'],
     display_denied: ['Screen sharing was cancelled', 'Press the button again and choose the meeting’s tab, window or screen.'],
     bad_zoom_link: ['That isn’t a Zoom caption link', 'Paste the caption API token from Zoom (CC → Set up manual captioner → Copy the API token), or leave the box empty.'],
-    no_backend: ['LipScribe is not connected yet', 'This page has no backend address. Use the link the team shared (it ends in ?code=…), or set the address in config.js.'],
+    no_backend: ['LipScribe is not connected yet', 'The captioning server is starting or has just moved. Wait a minute, then reload the page.'],
     model_unavailable: ['That model isn’t loaded', 'Switch model, or ask the team to start the server with both models.'],
     server_error: ['The server hit a problem', 'Try again. If it keeps happening, tell the team what you did.'],
     unknown: ['Something went wrong', 'Try again. If it keeps happening, tell the team what you did.']
@@ -65,6 +66,7 @@
     noiseDb: $('noiseDb'), noiseWord: $('noiseWord'), gauge: $('gauge'), gaugeKnob: $('gaugeKnob'),
     badge: $('badge'), badgeText: $('badgeText'),
     errorBox: $('errorBox'), errorTitle: $('errorTitle'), errorText: $('errorText'), errorCode: $('errorCode'), errorRetry: $('errorRetry'),
+    codeForm: $('codeForm'), codeInput: $('codeInput'),
     loading: $('loading'), steps: $('steps'), cards: $('cards'),
     earsText: $('earsText'), lipsText: $('lipsText'), earsModel: $('earsModel'), lipsModel: $('lipsModel'),
     gateSub: $('gateSub'), bars: $('bars'), soundPct: $('soundPct'), lipsPct: $('lipsPct'),
@@ -296,14 +298,26 @@
     el.errorText.textContent = e[1];
     el.errorCode.textContent = 'code: ' + (code || 'unknown');
     if (detail) console.warn('[LipScribe]', code, detail);
+    el.codeForm.hidden = code !== 'bad_code';
     el.errorBox.classList.add('show');
+    if (code === 'bad_code') { el.codeInput.value = ''; el.codeInput.focus(); }
     el.loading.style.display = 'none';
     el.cards.style.display = '';
   }
   function hideError() { el.errorBox.classList.remove('show'); }
-  el.errorRetry.addEventListener('click', function () {
+  function retry() {
     hideError();
     if (!S.stream) startCamera(); else if (S.phase === 'ready') startRun();
+  }
+  el.errorRetry.addEventListener('click', retry);
+  // No code, or a wrong one: the backend answers bad_code and the error box asks for it (option C).
+  el.codeForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = el.codeInput.value.trim();
+    if (!v) return;
+    accessCode = v;
+    store('lipscribe-code', v);
+    retry();
   });
 
   var STEP_ORDER = ['sent', 'face', 'listen', 'write'];

@@ -82,4 +82,6 @@ powershell -ExecutionPolicy Bypass -File frontend\deploy-pages.ps1
 
 The page goes live at https://lipscribe.pages.dev. Only `index.html`, `app.js` and `config.js` are uploaded, never the backend code.
 
-**Automatic deploys.** `.github/workflows/deploy-pages.yml` does the same upload whenever a merge to `main` changes a file in `frontend/`, so an approved and merged pull request goes live by itself. It needs two repository secrets, set once by the owner of the Cloudflare account: `CLOUDFLARE_API_TOKEN` (a token with *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`. Until both are set, the workflow skips the upload, and the manual script above still works.
+**Automatic deploys.** `.github/workflows/deploy-pages.yml` does the same upload whenever a merge to `main` changes a file in `frontend/`, and whenever the Alienware publishes a new tunnel address, adding that address to `config.js`. So typing https://lipscribe.pages.dev reaches the live backend, and the page asks for the access code once. It needs two repository secrets, `CLOUDFLARE_API_TOKEN` (a token with *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`: setup in [`../docs/PAGES_AUTO_DEPLOY.md`](../docs/PAGES_AUTO_DEPLOY.md).
+
+**Avoid the manual upload once the workflow runs:** `deploy-pages.ps1` uploads `config.js` without the backend address, so the site would show *not connected* until the next automatic deploy. To redeploy by hand, use Actions → deploy-pages → **Run workflow** instead.
