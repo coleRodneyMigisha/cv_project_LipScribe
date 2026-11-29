@@ -49,8 +49,10 @@ https://www.ted.com/about/programs-initiatives/ted-talks/ted-talks-usage-policy 
 - The models trained on TED clips (ws_v5, twin_v5, ws_v6, lips_v5) are **not published**. They are
   shared within the team only, for the course demonstration.
 - The TED clips stay on the team's machines and are not shared.
-- The team has asked TED for permission through its media request form
-  (https://media-requests.ted.com/). Record the date sent and any reply here.
+- The team asked TED for permission through its media request form (https://media-requests.ted.com/)
+  on 30 Nov 2026. TED's confirmation page is
+  `docs/5_submissions/exam_report/figures/ted_request_confirmation.png` (on the `charis` branch until
+  merged). Record TED's reply here.
 - Replacing TED with data licensed for machine learning is the first item of future work.
 
 ## What this repository publishes
