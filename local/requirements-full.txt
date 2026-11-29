@@ -1,0 +1,9 @@
+# Extra packages for the "Full" local run (Any speech: ws_v5 + twin_v5, beam search + 4-gram LM).
+# Installed by local/setup.sh --full-from DIR (Linux and macOS). kenlm is built from source and needs a
+# C++ compiler and CMake (Ubuntu: sudo apt install build-essential cmake; macOS: xcode-select --install).
+# Not supported on Windows: use Lite there. pyctcdecode is installed separately with --no-deps, because
+# it declares numpy<2 but runs on numpy 2 (backend/requirements.txt).
+transformers
+sentencepiece
+pygtrie>=2.1,<3.0
+kenlm
