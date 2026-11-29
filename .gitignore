@@ -75,3 +75,7 @@ tectonic.zip
 
 # Local AI-assistant settings
 .claude/
+
+# local run (docs/LOCAL_RUN.md)
+.venv-local/
+*.part
