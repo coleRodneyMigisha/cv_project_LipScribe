@@ -54,6 +54,8 @@ checkpoints/
 .demo_code
 .demo_url
 .demo_no_tunnel
+.demo_no_publish
+.demo_url_published
 .env
 
 # Environments and editor files
