@@ -98,6 +98,10 @@ cv_project_LipScribe/
     └── 6_compute/                 GPU plan
 ```
 
+## Data and licensing
+
+GRID, MUSAN and LibriSpeech allow this use with credit. The real-world models were trained on clips mined from TED talks; TED's terms of use exclude machine-learning training without TED's written permission, which the team did not have. Those models are therefore not published. Details, sources and what this repository does publish: [`docs/DATA_LICENSING.md`](docs/DATA_LICENSING.md).
+
 ## Key documents
 
 | Document | What it covers |
