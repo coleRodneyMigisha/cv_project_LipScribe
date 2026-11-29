@@ -1,7 +1,10 @@
 # lipscribe.pages.dev with a working backend, automatically
 
-Anyone can type **https://lipscribe.pages.dev** and use LipScribe. The page asks once for the access
-code and remembers it. Nobody has to send `?backend=` or `?code=` links any more.
+Anyone can type **https://lipscribe.pages.dev** and use LipScribe. Nobody has to send `?backend=` or
+`?code=` links any more.
+
+**Access code:** off since 29 Nov 2026 (open access: `.demo_code` on the Alienware is empty). If a code
+is set again, the page asks for it once and remembers it. See "Day to day" below.
 
 ## How it works
 
@@ -103,8 +106,8 @@ the build log shows `build_pages.sh: backend for the page: https://NAME.trycloud
 
 1. Open https://lipscribe.pages.dev in a private window. The footer should show
    **Backend: NAME.trycloudflare.com** (the address in `.demo_url`), not "No backend set".
-2. Press record. The page asks for the access code; enter it. The code is in
-   `~/Desktop/cv_project_LipScribe/.demo_code` on the Alienware, and the team already has it.
+2. Press record. With open access there is no code prompt. If a code is set, the page asks for it
+   once; it is in `~/Desktop/cv_project_LipScribe/.demo_code` on the Alienware.
 3. Say a GRID sentence ("bin blue at f two now"). Both captions should appear.
 
 ## Day to day
@@ -115,7 +118,9 @@ the build log shows `build_pages.sh: backend for the page: https://NAME.trycloud
 | Backend crashes | Cron restarts it within 5 minutes. The tunnel address stays the same | Nothing |
 | The page shows "LipScribe is not connected yet" or "We can't reach the captioning server" | The tunnel moved and the rebuild has not finished, or the Alienware is off | Wait a minute and reload. If it persists, check the Alienware (below) |
 | Someone merges a page change into `main` | Cloudflare rebuilds with the current address | Nothing |
-| Change the access code | The code is in `.demo_code` on the Alienware | Edit the file, then `bash backend/run_local.sh stop && bash backend/run_local.sh`. Everyone enters the new code once |
+| Open access (no code), the current setting | An empty `.demo_code` means the backend accepts everyone. Codes that browsers remember are ignored | `: > .demo_code`, then restart the backend (below) |
+| Turn the code back on | The previous code is saved in `~/.config/lipscribe/demo_code.off` | `cp ~/.config/lipscribe/demo_code.off .demo_code` (or write a new code), then restart the backend. Everyone enters the code once |
+| Restart only the backend (keeps the tunnel address) | | `kill "$(cat logs/demo_server.pid)" && bash backend/run_local.sh` |
 | Take the site off the backend | | `touch .demo_no_publish` (stop updating the site) or `touch .demo_no_tunnel` (no public backend at all) |
 
 ## Checks on the Alienware
