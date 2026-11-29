@@ -30,10 +30,10 @@ fi
 echo "== Python 3.12 environment (.venv-local)"
 [ -x .venv-local/bin/python ] || uv venv --python 3.12 .venv-local
 echo "== Packages (Lite)"
-uv pip install --python .venv-local "${TORCH_INDEX[@]}" -r local/requirements-lite.txt
+uv pip install --python .venv-local ${TORCH_INDEX[@]+"${TORCH_INDEX[@]}"} -r local/requirements-lite.txt
 if [ -n "$FULL_FROM" ]; then
   echo "== Packages (Full; builds kenlm, which takes a few minutes)"
-  uv pip install --python .venv-local "${TORCH_INDEX[@]}" -r local/requirements-full.txt
+  uv pip install --python .venv-local ${TORCH_INDEX[@]+"${TORCH_INDEX[@]}"} -r local/requirements-full.txt
   uv pip install --python .venv-local --no-deps pyctcdecode==0.5.0
 fi
 echo "== Model files"
