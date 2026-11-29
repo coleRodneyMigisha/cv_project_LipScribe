@@ -16,7 +16,11 @@ This is the capstone project of **Group 4** in the Computer Vision and Deep Lear
 
 ## Try the demo
 
-The demo runs the real models on the team's GPU machine (the Alienware) and works on any phone or
+**On your own laptop (no GPU, no internet after setup):** one setup command and one start command, on
+Windows, macOS (Apple Silicon) or Linux. It runs the GRID models (P4 and B1) and opens
+http://localhost:8800. Instructions: [`docs/LOCAL_RUN.md`](docs/LOCAL_RUN.md).
+
+**Online:** the demo runs the real models on the team's GPU machine (the Alienware) and works on any phone or
 laptop browser. It can caption your camera live, a 3-second clip, an uploaded video of any length
 (even a whole film), or a Zoom meeting, where the captions appear inside the meeting.
 
