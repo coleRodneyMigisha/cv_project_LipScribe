@@ -49,9 +49,12 @@ outside GRID?} This report covers four strands of work:
   that \textbf{data, not architecture, is now our limit}.
   \item \textbf{More data, done properly.} We scaled the data by more than 100 times during
   the week. Films without subtitles were labelled automatically with a speech recogniser
-  (Whisper), and we harvested 3,040 TED talks. TED talks are a licensed source with
-  professional transcripts, the same source as the standard LRS3 lip-reading benchmark. Each
-  talk is downloaded, mined and deleted, so only mouth crops are kept.
+  (Whisper), and we harvested 3,040 TED talks. TED talks have
+  professional transcripts and are the same source as the standard LRS3 lip-reading benchmark. Each
+  talk is downloaded, mined and deleted, so only mouth crops are kept. (Corrected 29 Nov 2026:
+  this sentence first called TED ``a licensed source''. TED's terms of use exclude machine-learning
+  training without TED's written permission, which we did not have; see
+  \code{docs/DATA\_LICENSING.md}.)
   \item \textbf{A rigorous training plan on that data}, now running on the Alienware. It will
   try all 11 ways of training the visual encoder (ResNet-18) for 60 epochs each, then train the
   winner three times, and score it on films and on held-out TED talks.
@@ -435,7 +438,7 @@ Most TED talks are hosted on YouTube & 97,000 sitemap entries, mostly unusable; 
 TED downloads returned HTTP 404 & Every talk skipped & Fresh download per talk instead of re-using processed metadata \\
 Face model missing on the Alienware & TED talks mined to 0 clips & Copied \code{face\_landmarker.task}; added a debug mode that names the filter rejecting each line \\
 Python 3.11 pool deadlock & Harvester froze after $\sim$480 lines & Worker recycling only on Python $\ge$ 3.13 \\
-Copyright of films & Downloading films automatically would be piracy & Declined; used TED (CC BY-NC-ND, non-commercial academic use, lecturer approval) \\
+Copyright of films & Downloading films automatically would be piracy & Declined; used TED (CC BY-NC-ND, non-commercial academic use). Corrected 29 Nov 2026: a team decision, without lecturer or TED approval; TED's terms exclude ML training without written permission (\code{docs/DATA\_LICENSING.md}) \\
 \bottomrule
 \end{longtable}
 }
@@ -553,8 +556,10 @@ sound (lips 1\,\%).}
   \item \textbf{Engineering is half the work.} Memory limits, stalled pools, slow networks and
   missing tools cost more time today than modelling did. Watchdogs and resumable jobs paid for
   themselves.
-  \item \textbf{Legitimate data only.} Using licensed TED talks instead of downloaded films kept
-  the project defensible, and it also happens to be better data.
+  \item \textbf{Data rights.} We chose TED over downloading films because copying films would be
+  piracy, and TED also happens to be better data. (Corrected 29 Nov 2026: this point first said
+  TED kept the project ``defensible''. A later check found that TED's terms of use exclude
+  machine-learning training without TED's written permission; see \code{docs/DATA\_LICENSING.md}.)
 \end{enumerate}
 
 % =====================================================================
