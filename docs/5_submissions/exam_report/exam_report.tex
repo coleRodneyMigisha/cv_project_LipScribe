@@ -80,8 +80,8 @@
 \begin{tabularx}{\textwidth}{L{2.9cm}L{2.2cm}XL{3.5cm}}
 \hd \h{Member (reg. no.)} & \h{Role} & \h{Implemented components} & \h{Where to look} \\
 Charis Opol (b29654) & Coordinator, training lead & Training loop and configurations, B1 and the first visual encoder, feature extraction and mouth cropping, B1/B2/B3 and Model P training and test runs, frozen-model hashes, repository reorganisation, container build & \code{scripts/train.py}, \code{backend/Dockerfile} \\
-Cole Rodney Migisha (b29657) & Model lead & Pipeline and augmentation, P4 and the ResNet-18 front end, ablations X1 to X3, all training beyond GRID (v0 to v6), decoder, live backend, meeting captions, automatic page deployment & \code{lipscribe/models}, \code{scripts/flix\_*}, \code{backend/} \\
-Ainomugisha Faith (b27518) & Data lead & Corpus verification and repair, alignments, speaker split, crop review sheets, mouth-crop script, short ablation runner & \code{data/splits.csv}, \code{reports/ integrity\_report.csv} \\
+Cole Rodney Migisha (b29657) & Model lead & Pipeline and augmentation, P4 and the ResNet-18 front end, all training beyond GRID (v0 to v6), decoder, live backend, meeting captions, automatic page deployment & \code{lipscribe/models}, \code{scripts/flix\_*}, \code{backend/} \\
+Ainomugisha Faith (b27518) & Data lead & Corpus verification and repair, alignments, speaker split, crop review sheets, mouth-crop script, ablations X1 to X3 and their runner & \code{data/splits.csv}, \code{reports/ integrity\_report.csv} \\
 Lisa Lusinga Namugenyi (b30300) & Audio and evaluation lead & Transcript builder, tokenizer, audio preparation, disjoint MUSAN noise pools, final GRID results, gate and fusion analysis & \code{analysis/01\_grid}, \code{scripts/make\_ noise\_splits.py} \\
 Wakisa Isabelle (b30311) & Application lead & Module interfaces, noise mixer and fixed noisy test sets, dataset loader, CTC head, greedy decoder, metrics, first inference engine and application, demo page & \code{frontend/}, \code{docs/INTERFACES.md} \\
 Ansasire Nehum Naamaye (b29785) & QA and live-systems lead & Repository skeleton, pinned environment, environment check, continuous integration, test fixtures, normalisation statistics and their tests & \code{tests/}, \code{.github/workflows} \\
@@ -178,17 +178,17 @@ Five sources feed the project (Table~\ref{tab:data}). Every one is split by what
 GRID~\cite{gridzenodo} & Stage 1 models & 34,000 found, 32,890 pass; train 25,891, validation 3,000, test 3,999 & Speaker: 26 / 3 / 4 & CC BY 4.0 \\
 MUSAN~\cite{snyder2015} & Noise, training and test & 930 files: 651 / 139 / 140 & Noise file & CC BY 4.0 \\
 Films and series & Stage 2 training and test & 1,268 subtitled clips in v2 (1,156 / 69 / 43); 41 test clips after re-cutting & Title & Copyrighted; not redistributed \\
-TED talks & Stage 2 training and test & 37,337 clips from 1,985 talks; 1,094 test rows & Talk (67 in test) & CC BY-NC-ND 4.0; ML use needs a written licence \\
+TED talks & Stage 2 training and test & 37,337 clips from 1,985 talks; 1,094 test rows & Talk (67 in test) & CC BY-NC-ND 4.0; TED allows exam use \\
 LibriSpeech~\cite{panayotov2015} & Language model & 40 million words & Text only & CC BY 4.0 \\
 \arrayrulecolor{lsnavy}\hline
 \end{tabularx}
 \end{table}
 
-\para{Licensing.} GRID, MUSAN and LibriSpeech allow this use with credit. TED does not: its terms of use exclude machine-learning use of talks, academic research included, without a separate written licence~\cite{tedterms}. TED was a team choice without lecturer or TED approval, so this is an open breach risk; the team asked TED for permission on 30 November (Figure~\ref{fig:tedrequest}), and replacing TED is the first item of future work. Film clips are copyrighted. Neither TED nor film data is in the repository. Of the pretrained parts, the Auto-AVSR code is Apache 2.0 (its weights may carry the terms of their training data) and WavLM points to CC BY-SA 3.0.
+\para{Licensing.} GRID, MUSAN and LibriSpeech allow this use with credit. TED does not: its terms of use exclude machine-learning use of talks, academic research included, without a separate written licence~\cite{tedterms}. The team asked TED for permission on 30 November. On 1 December TED's media licensing agent, Executive Interviews, replied that TED allows its content to be used free of charge for coursework and final exams, provided only fellow students, tutors and examiners see it (Figure~\ref{fig:tedrequest}). Showing it to a wider audience needs a paid licence, so the models trained on TED stay within the course. Film clips are copyrighted. Neither TED nor film data is in the repository. Of the pretrained parts, the Auto-AVSR code is Apache 2.0 (its weights may carry the terms of their training data) and WavLM points to CC BY-SA 3.0.
 
 \begin{figure}[!htb]
-\centering\includegraphics[width=0.45\textwidth]{figures/ted_request_confirmation.png}
-\caption{TED's confirmation of the team's permission request, 30 November 2026.}
+\centering\fbox{\includegraphics[width=0.55\textwidth,trim=0 150 0 0,clip]{ted_allowance.pdf}}
+\caption{TED's reply to the team's permission request, 1 December 2026: use is allowed for coursework and final exams.}
 \label{fig:tedrequest}
 \end{figure}
 
@@ -507,7 +507,7 @@ Faces and voices are personal data. The page asks for the camera, an access code
 
 \subsection{Future work}
 \begin{itemize}
-\item Replace TED with data licensed for machine learning.
+\item License TED, or replace it with data licensed for machine learning, before any release beyond the course.
 \item Consented Ugandan-English clips from lectures, then camera degradation sweeps.
 \item A voice--face mismatch detector that switches to lips only in that case, which v6 shows is worth 61 points there.
 \item Three seeds, a calibrated confidence and a smaller model for laptops.
