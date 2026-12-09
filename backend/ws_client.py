@@ -65,7 +65,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url")
     ap.add_argument("run", choices=["live", "clip", "upload"])
-    ap.add_argument("mode", choices=["grid", "any"])
+    ap.add_argument("mode", choices=["grid", "any", "parakeet"])
     ap.add_argument("file")
     ap.add_argument("--snr", type=float, default=None)
     ap.add_argument("--realtime", action="store_true", help="live/clip: send one piece per second")
