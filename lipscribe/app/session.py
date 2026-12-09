@@ -10,6 +10,8 @@ Runs (the page's ``run``):
 Models (the page's ``mode``):
   any     ws_v5 (ears + lips) and twin_v5 (ears only), lipscribe.app.realworld.
   grid    P4 + GRID grammar (ears + lips) and B1 + grammar (ears only), lipscribe.app.inference.
+  parakeet  Parakeet (ears only) and Parakeet re-ranked by a lip model (ears + lips), with Luganda
+          detected and English held back, lipscribe.app.parakeet.
 
 For uploads every cue says whether the lips may be used (``lips_used``): only when the segment
 passes the training-clip rules (realworld.face_check). The page's "routed" track shows ws_v5 for
@@ -49,6 +51,8 @@ CLIP_MIN_FACE = 0.5      # a camera clip with a face in fewer frames gets the no
 
 
 TAIL_WORDS = 300          # live transcripts sent to the page are capped (an hour-long meeting)
+LUGANDA_NOTE = "[Luganda detected]"
+MODES = ("any", "grid", "parakeet")
 
 
 def _tail(lines: list[str], n: int = TAIL_WORDS) -> str:
@@ -79,12 +83,17 @@ class Engines:
     """Models shared by all sessions; the GPU lock lets one batch run at a time."""
 
     def __init__(self, root: Path, p4: Path, b1: Path, face_model: Path, load_grid: bool = True,
-                 load_any: bool = True):
+                 load_any: bool = True, load_parakeet: bool = False):
         self.root = root
         self.gpu = threading.Lock()
         self.landmarker = rwm.Landmarker(face_model)
         self.vad = VAD()
         self.rw = rwm.RealWorld(root) if load_any else None
+        self.parakeet = None
+        self.failures = 0                    # parakeet captions failed in a row (read by /health)
+        if load_parakeet:
+            from lipscribe.app.parakeet import ParakeetEngine
+            self.parakeet = ParakeetEngine(root)
         self.p4 = self.b1 = None
         if load_grid:
             from lipscribe.app.inference import LipScribe
@@ -93,7 +102,12 @@ class Engines:
         self.pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="segments")
         self.lm_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="landmarks")
 
+    def loaded(self, mode: str) -> bool:
+        return {"any": self.rw, "grid": self.p4, "parakeet": self.parakeet}[mode] is not None
+
     def names(self, mode: str) -> tuple[str, str]:
+        if mode == "parakeet":
+            return ("Parakeet", "Parakeet + lips")
         return ("twin_v5", "ws_v5") if mode == "any" else ("B1 + grammar", "P4 + grammar")
 
 
@@ -105,9 +119,9 @@ class Session:
                  sid: str = "s", source: str = "camera", zoom_url: str | None = None):
         if run not in ("live", "clip", "upload"):
             raise SessionError("bad_request", f"unknown run {run!r}")
-        if mode not in ("any", "grid"):
+        if mode not in MODES:
             raise SessionError("bad_request", f"unknown mode {mode!r}")
-        if mode == "any" and engines.rw is None or mode == "grid" and engines.p4 is None:
+        if not engines.loaded(mode):
             raise SessionError("model_unavailable", f"the {mode} model is not loaded")
         self.E, self.run, self.mode, self.emit, self.snr, self.sid = engines, run, mode, emit, snr, sid
         # A meeting (shared tab or screen) shows many faces, tiles and screen shares, so it gets the
@@ -132,6 +146,7 @@ class Session:
         self.started = time.time()
         self.cancelled = False
         self.cues: list[dict] = []
+        self.language = "en"                       # parakeet mode: of the last stretch long enough to tell
         self._faces: dict[int, list] = {}          # frame index -> landmarks (computed once)
         self._flock = threading.Lock()
 
@@ -226,7 +241,7 @@ class Session:
         tl, E = self.tl, self.E
         upload = self.run == "upload"
         W = 12.0 if upload else 0.0
-        max_s, min_sil = (4.0, 250) if self.mode == "any" else (6.0, 500)
+        max_s, min_sil = (6.0, 500) if self.mode == "grid" else (4.0, 250)
         cursor, last_partial, last_end = 0.0, 0.0, -1.0
         committed = {"ears": [], "lips": []}
         pend = {"ears": "", "lips": ""}
@@ -260,8 +275,11 @@ class Session:
             for c in cues:
                 c["i"] = len(self.cues)
                 self.cues.append(c)
-                committed["ears"].append(c["ears"]); committed["lips"].append(c["lips"])
-                if self.zoom is not None:                  # the meeting's own captions: the routed line
+                # a run of Luganda is announced once, not once per stretch
+                again = c["ears"] == LUGANDA_NOTE and committed["ears"][-1:] == [LUGANDA_NOTE]
+                if not again:
+                    committed["ears"].append(c["ears"]); committed["lips"].append(c["lips"])
+                if self.zoom is not None and not again:    # the meeting's own captions: the routed line
                     self.zoom.send(c["lips"] if c["lips_used"] else c["ears"])
                 dur = c["end"] - c["start"]
                 face_w += c["face"] * dur; face_n += dur; speech_t += dur
@@ -291,6 +309,8 @@ class Session:
                     # provisional words: greedy (fast); the line is decoded with beam + LM once it closes
                     p = self._caption(window(s, min(e, end - 0.05), end), strict=False, thumbs_k=0, greedy=True)
                     pend = {"ears": p["ears"], "lips": p["lips"]}
+                    if p["ears"] == LUGANDA_NOTE and committed["ears"][-1:] == [LUGANDA_NOTE]:
+                        pend = {"ears": "", "lips": ""}      # already announced
                     last_partial = time.time()
                 msg = {"type": "final" if eof else "partial", "t": round(end, 2),
                        "ears": {"text": _tail(committed["ears"]), "pending": pend["ears"],
@@ -373,9 +393,13 @@ class Session:
             crops, valid, ok, reason, face = np.zeros((span.n, 96, 96), np.uint8), np.zeros(span.n, bool), False, "no video", 0.0
         else:
             crops, valid, ok, reason, face = track.crops, track.valid, track.lips_ok, track.reason, track.face_frac
-        seg = rwm.Segment(wave, crops, valid, snr_db=self.snr, key=key)
-        with self.E.gpu:
-            r = self.E.rw.caption([seg], greedy=greedy)[0]
+        if self.mode == "parakeet":
+            r = self._parakeet(wave, crops, valid, ok, key, greedy)
+            ok = r["lips_used"]
+        else:
+            seg = rwm.Segment(wave, crops, valid, snr_db=self.snr, key=key)
+            with self.E.gpu:
+                r = self.E.rw.caption([seg], greedy=greedy)[0]
         n_lead = int(round((span.start - span.w0) * FPS))
         n_speech = max(1, int(round((span.end - span.start) * FPS)))
         gate = r["gate"][n_lead:n_lead + n_speech] if len(r["gate"]) > n_lead else r["gate"]
@@ -384,6 +408,34 @@ class Session:
                 "gate": [round(float(g), 2) for g in gate],
                 "crops": thumbs(crops[n_lead:n_lead + n_speech] if track is not None else None, span.start, thumbs_k)
                 if thumbs_k else []}
+
+    def _parakeet(self, wave, crops, valid, lips_ok: bool, key: str, greedy: bool) -> dict:
+        """One stretch through lipscribe.app.parakeet; retries once if the shared GPU was full."""
+        E = self.E
+
+        def once() -> dict:
+            with E.gpu:
+                return E.parakeet.caption(wave, crops, valid, lips_ok, snr_db=self.snr, key=key, greedy=greedy,
+                                          previous_language=self.language)
+        try:
+            try:
+                r = once()
+            except RuntimeError as e:
+                if "out of memory" not in str(e).lower():
+                    raise
+                import torch
+                torch.cuda.empty_cache()
+                time.sleep(1.0)
+                r = once()
+        except Exception:
+            E.failures += 1
+            raise
+        E.failures = 0
+        if not greedy:                      # a provisional line does not decide the language
+            self.language = r["language"]
+        if r["language"] == "lg":
+            r = dict(r, ears=LUGANDA_NOTE, lips=LUGANDA_NOTE)
+        return dict(r, gate=np.zeros(0))    # no per-frame trust to show in this mode
 
     def _caption_grid(self, span: Span, wave: np.ndarray, frames: list | None, thumbs_k: int) -> dict:
         """P4 and B1 through lipscribe.app.inference (the evaluate.py chain), via a temporary clip."""
