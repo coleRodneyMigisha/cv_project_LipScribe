@@ -168,6 +168,8 @@
   });
   if (params.get('run') === 'clip') { S.run = 'clip'; pressOne(runBtns, 'data-run', 'clip'); }
   if (params.get('mode') === 'any') { S.mode = 'any'; pressOne(modeBtns, 'data-mode', 'any'); }
+  // parakeet has no button yet: ?mode=parakeet selects it (and un-presses the two buttons)
+  if (params.get('mode') === 'parakeet') { S.mode = 'parakeet'; pressOne(modeBtns, 'data-mode', 'parakeet'); }
 
   // ---------- Gate plot ----------
   var barEls = [];

@@ -7,6 +7,8 @@ GET  /, /app.js, /config.js  the page itself (so the backend can also serve it)
 Models (the page's "mode"):
   grid  "GRID sentences": P4 + GRID grammar (ears + lips) beside B1 + grammar (ears only)
   any   "Any speech": ws_v5 (ears + lips) beside its audio-only twin twin_v5, beam + 4-gram LM (F-04)
+  parakeet  Parakeet (ears only) beside Parakeet re-ranked by a lip model; Luganda is detected and
+        English captions are held back (lipscribe.app.parakeet). Open the page with ?mode=parakeet.
 
 Runs: live (camera, captions while you talk), clip (3 s camera clip), upload (a file of any length,
 captioned in batches while it uploads). The work is done by lipscribe.app.session.
@@ -18,7 +20,7 @@ Locally it binds to localhost only (backend/run_local.sh). In the Coolify contai
 
 Environment (all optional):
   DEMO_CODE         access code the page must send (?code=...); empty means no code
-  DEMO_MODELS       "any,grid" (default), "any" or "grid"
+  DEMO_MODELS       comma-separated from "any", "grid", "parakeet" (default "any,grid")
   DEMO_ORIGINS      comma-separated origins allowed by CORS, e.g. https://lipscribe.pages.dev (default "*")
   DEMO_P4, DEMO_B1  GRID checkpoints (default checkpoints/p_proposed_best.pt, checkpoints/b1_audio_only_best.pt)
   DEMO_FACE         MediaPipe face landmarker (default models/face_landmarker.task)
@@ -66,7 +68,8 @@ def _load() -> None:
     def load():
         global _engines, _load_error
         try:
-            _engines = Engines(REPO, P4, B1, FACE, load_grid="grid" in MODELS, load_any="any" in MODELS)
+            _engines = Engines(REPO, P4, B1, FACE, load_grid="grid" in MODELS, load_any="any" in MODELS,
+                               load_parakeet="parakeet" in MODELS)
             print("models loaded", flush=True)
         except Exception as e:                           # noqa: BLE001 - shown by /health
             _load_error = f"{type(e).__name__}: {e}"
@@ -83,7 +86,10 @@ def health() -> dict:
             models["any"] = list(e.names("any"))
         if e.p4 is not None:
             models["grid"] = list(e.names("grid"))
-    return {"ok": e is not None, "loading": e is None and _load_error is None, "error": _load_error,
+        if e.parakeet is not None:
+            models["parakeet"] = list(e.names("parakeet"))
+    # three failed captions in a row means a broken GPU context; a watchdog restarts on ok=False
+    return {"ok": e is not None and e.failures < 3, "loading": e is None and _load_error is None, "error": _load_error,
             "models": models, "sessions": len(_sessions),
             "upload_busy": any(s.run == "upload" for s in _sessions.values())}
 

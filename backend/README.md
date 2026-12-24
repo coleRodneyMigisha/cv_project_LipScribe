@@ -294,3 +294,34 @@ The page has friendly text for these codes: `no_face`, `no_audio`, `clip_too_sho
 | `gate`, `crops` | The lips' share of trust for each frame of the speech, and 4 mouth crops. |
 | `captioned_s` | Everything before this time has been captioned. |
 | `lips_share` | The fraction of the speech time whose line came from ws_v5. |
+
+## The Parakeet mode (private trial)
+
+`?mode=parakeet` runs a third pair of models; the page has no button for it yet. Nothing in it was
+trained by us.
+
+| Part | Model | Licence |
+|---|---|---|
+| Ears only | `nvidia/parakeet-ctc-0.6b` | CC BY 4.0 |
+| Ears + lips | Parakeet's 20 best sentences re-ranked by the Auto-AVSR `vsr_trlrs2lrs3vox2avsp_base` visual model | research use only until its training-data terms are checked |
+| Luganda detection | `facebook/mms-lid-126` | CC BY-NC 4.0 (non-commercial) |
+
+When Luganda is detected (probability 0.9 or more, on stretches of 1.5 s or longer) the page shows
+`[Luganda detected]` in place of English captions. There is no Luganda transcription.
+
+On the test clips the deployed engine scored (word error rate) 9.2 % on 1,094 TED clips and 19.7 %
+on 43 film clips with lips, 10.0 % and 20.1 % without, and called no English clip Luganda. It took
+0.28 s per clip (median) and up to 6 GB of GPU memory on an RTX 4080 SUPER. TED is scored against
+machine-made transcripts and may overlap the lip model's training data.
+
+On the Alienware it runs from its own folder, `~/Desktop/lipscribe_parakeet`, on `127.0.0.1:8801`
+with no public tunnel. `backend/run_private.sh` is its watchdog (cron, every 2 minutes):
+
+```
+ssh alienware 'bash ~/Desktop/lipscribe_parakeet/backend/run_private.sh status'   # or: stop, start
+ssh -L 8801:127.0.0.1:8801 alienware       # then open http://localhost:8801/?mode=parakeet
+```
+
+It restarts the server after a crash, a reboot, three silent health checks or three failed captions
+in a row; waits while the GPU has under 7 GB free; and stops retrying after 4 starts in an hour.
+
