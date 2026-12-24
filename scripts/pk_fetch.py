@@ -9,6 +9,7 @@ Files copied into weights_inbox/ by hand are used instead of downloading.
 """
 from __future__ import annotations
 
+import fcntl
 import http.client
 import os
 import shutil
@@ -34,6 +35,10 @@ class Later(Exception):
     """A temporary refusal: quota, network or server trouble."""
 
 
+class NoRoom(SystemExit):
+    """The disk is too full for this file."""
+
+
 def beat() -> None:
     p = ROOT / "logs/train/heartbeat"
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +55,7 @@ def piece(url: str, start: int, end: int, total: int) -> bytes:
                             "probably Google Drive's download quota")
             if rng != f"bytes {start}-{end}/{total}":
                 raise SystemExit(f"the file on the server has changed: {rng}, expected {total} bytes in all")
-            data = r.read()
+            data = r.read(end - start + 2)        # one byte more than asked shows a wrong length
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
         raise Later(f"network: {e}") from e
     if len(data) != end - start + 1:
@@ -73,13 +78,23 @@ def fetch(name: str, url: str, total: int, folder: Path, tries: int = 6, wait: f
         shutil.move(inbox, dest)
         print(f"{name}: taken from weights_inbox", flush=True)
         return
-    have = part.stat().st_size if part.exists() else 0
+    with open(part, "ab") as held:                # two at once would mix their pieces
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Later(f"{name}: another download of it is running") from None
+        download(name, url, total, folder, tries, wait)
+
+
+def download(name: str, url: str, total: int, folder: Path, tries: int, wait: float) -> None:
+    dest, part = folder / name, folder / f"{name}.part"
+    have = part.stat().st_size
     if have > total:
-        part.unlink()
+        os.truncate(part, 0)
         have = 0
     free = shutil.disk_usage(folder).free
     if free < total - have + 5e9:
-        raise SystemExit(f"{name}: needs {(total - have) / 1e9:.1f} GB plus 5 GB spare, {free / 1e9:.1f} GB free")
+        raise NoRoom(f"{name}: needs {(total - have) / 1e9:.1f} GB plus 5 GB spare, {free / 1e9:.1f} GB free")
     failed = 0
     while have < total:
         try:
@@ -101,7 +116,7 @@ def fetch(name: str, url: str, total: int, folder: Path, tries: int = 6, wait: f
         beat()
         if have == total or have // CHUNK % 16 == 0:
             print(f"{name}: {have / 1e9:.2f} of {total / 1e9:.2f} GB", flush=True)
-    if not zipfile.is_zipfile(part):
+    if not looks_right(part, total):
         part.unlink()
         raise Later(f"{name}: the finished file does not open; starting it again")
     part.rename(dest)
@@ -115,7 +130,7 @@ def main() -> int:
     for name, (gid, total) in FILES.items():
         try:
             fetch(name, URL.format(gid), total, folder)
-        except Later as e:
+        except (Later, NoRoom) as e:
             waiting.append(f"{name}: {e}")
     if waiting:
         print("try again later:\n  " + "\n  ".join(waiting), flush=True)

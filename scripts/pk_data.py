@@ -66,6 +66,10 @@ def check_disk() -> None:
         raise SystemExit(f"stopping: only {free:.1f} GB free (need {MIN_FREE_GB})")
 
 
+class NoNetwork(RuntimeError):
+    """A download failed again and again: main() asks to be run later."""
+
+
 def fetch(url: str, dest: Path) -> bool:
     """Resumable download; False if the server does not have the file."""
     if dest.exists():
@@ -74,18 +78,23 @@ def fetch(url: str, dest: Path) -> bool:
     part = dest.with_name(dest.name + ".part")
     for attempt in range(20):
         p = subprocess.Popen(["curl", "-sL", "--fail", "-C", "-", "--speed-limit", "5000", "--speed-time", "60",
-                              "-o", str(part), "-w", "%{http_code}", url], stdout=subprocess.PIPE, text=True)
+                              "-o", str(part), "-w", "%{http_code} %{content_type}", url],
+                             stdout=subprocess.PIPE, text=True)
         while p.poll() is None:          # curl itself gives up on a stalled transfer
             time.sleep(5)
             beat()
-        code = p.stdout.read().strip()
-        if p.returncode == 0:
+        code, _, kind = p.stdout.read().strip().partition(" ")
+        page = code.startswith("2") and "html" in kind.lower()      # a login or error page, not the file
+        if p.returncode == 0 and not page:
             part.rename(dest)
             return True
         if code == "404":
             return False
+        # curl's 33: the server will not resume, so begin again; but a page it did not write is not the file
+        if page != (p.returncode == 33):
+            part.unlink(missing_ok=True)
         time.sleep(min(120, 15 * (attempt + 1)))
-    raise RuntimeError(f"could not download {url}")
+    raise NoNetwork(f"could not download {url}")
 
 
 @contextlib.contextmanager
@@ -252,14 +261,18 @@ def video_pass(tag: str, want: dict[str, set[int]], handle) -> None:
             with ThreadPoolExecutor(4) as ex:
                 got = list(ex.map(lambda f: fetch(*f), files))
             n = 0
-            for rows in pool.imap_unordered(speaker_job, [j for j, ok in zip(jobs, got) if ok]):
-                for r in rows:
-                    if r["crops"]:
-                        z = np.load(r["crops"])
-                        handle(r["id"], z["crops"], z["valid"])
-                        os.remove(r["crops"])
-                        n += 1
-                    beat()
+            try:
+                for rows in pool.imap_unordered(speaker_job, [j for j, ok in zip(jobs, got) if ok]):
+                    for r in rows:
+                        if r["crops"]:
+                            z = np.load(r["crops"])
+                            handle(r["id"], z["crops"], z["valid"])
+                            os.remove(r["crops"])
+                            n += 1
+                        beat()
+            except Exception:
+                shutil.rmtree(RAW / meeting, ignore_errors=True)     # a damaged video is fetched again
+                raise
             shutil.rmtree(RAW / meeting, ignore_errors=True)
             (marks / f"{meeting}.done").touch()
             beat(f"{tag} {meeting}: {n} clips, {i + 1}/{len(todo)}")
@@ -480,6 +493,14 @@ def make_usr_features() -> None:
 
 
 def main() -> None:
+    try:
+        prepare()
+    except NoNetwork as e:
+        print(f"{e}; trying again later", flush=True)
+        sys.exit(75)
+
+
+def prepare() -> None:
     (ROOT / "logs/train").mkdir(parents=True, exist_ok=True)
     OUT.mkdir(exist_ok=True)
     part = sys.argv[1] if len(sys.argv) > 1 else "all"
