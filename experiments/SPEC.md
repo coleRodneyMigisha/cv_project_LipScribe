@@ -1,43 +1,52 @@
-# Adapting Parakeet: audio only and audio-visual (8 December 2026)
+# Parakeet with better lips: the unattended Alienware run
 
-## Goal and metric
-Lower word error rate (WER) on real conversational English. Greedy decoding; apostrophes and
-fillers ignored. The project target stays under 10 %.
+Date: 24 December 2026 (replaces the plan of 8 December) · Status: approved, waiting for the machine
 
-## Data (licensed for this use; no TED and no film data in training)
+## Goal
+Lower the word error rate (WER) of Parakeet with lips on real conversational English. ws_v5 is left
+as it is. The run recommends; it never changes a live demo.
+
+## Data
+TED is dropped: no TED clip trains, chooses or scores anything from here on (decision of 24 December).
+
 | Data | Use | Licence |
 |---|---|---|
-| AMI meetings, 48 train / 8 dev / 12 test (official split) | headset audio + close-up video | CC BY 4.0 |
+| AMI meetings, 48 train / 8 dev / 12 test (official split) | headset audio and close-up video | CC BY 4.0 |
 | LibriSpeech train-clean-100 (12,000 utterances) | audio only | CC BY 4.0 |
 | MUSAN noise, OpenSLR 28 room responses, other voices | augmentation | allow this use with credit |
+| Film clips (film_val, film_test) | choosing and scoring only | copyrighted, not shared |
 
-Starting weights: `nvidia/parakeet-ctc-0.6b` (CC BY 4.0) and the Auto-AVSR visual encoder
-`vsr_trlrs2lrs3vox2avsp_base` (frozen; trained by its authors on data that includes TED material;
-research use only until its terms are checked).
+Published weights: Parakeet CTC 0.6b (CC BY 4.0), Auto-AVSR, USR 2.0 (code MIT). The last two were
+trained by their authors on data that includes TED talks (LRS3): research use only.
 
-## Locked evaluation
-Selection: mean WER over AMI dev (600), film_val and ted_val (300), clean and 0 dB.
-Test, run once: AMI test (1,500), 43 film clips, 1,094 TED clips; clean, 0, -5 and -10 dB.
+## Metric and locked evaluation
+Mean WER; apostrophes and fillers ignored. Selection: 600 AMI dev clips and film_val. Test, once,
+after the choice is written to `runs_pk/lips/lock.json`: 1,500 AMI test clips and film_test at
+clean, 0, -5 and -10 dB. Intervals: paired bootstrap, by speaker on AMI, by clip on film.
 
 ## Baseline
-Parakeet as downloaded. Earlier on the same test clips (apostrophes ignored): TED 10.0, films 20.1;
-with lip re-ranking 9.2 and 19.7.
+Parakeet as downloaded, on the same clips.
 
-## Runs
-1. **audio**: top 6 of 24 encoder layers and the output layer; AMI + LibriSpeech with noise, echo
-   and a second voice. Up to 6,000 steps, early stop after 6 evaluations without a gain.
-2. **av**: a lip adapter (frozen audio and lip encoders), zero-initialised so it starts as run 1.
-   AMI only. Same stop rule.
+## Runs, in order
+| Step | Hypothesis | Rule |
+|---|---|---|
+| audio | adapting the top 6 of 24 layers to meetings helps on AMI and in noise | 6,000 steps, stop after 6 evaluations without a gain |
+| av | a lip adapter on Auto-AVSR features helps below 0 dB | same |
+| compare | USR 2.0 reads lips better than Auto-AVSR does without its decoder | wins if the 95 % interval on AMI dev is below 0 and the mean over both sets is lower |
+| combine | re-ranking with a better lip model, or a word vote, beats any single model | the simplest system within 0.1 points of the best |
+| av_usr | the adapter does better on USR 2.0 features | only if USR 2.0 won |
+| test, report | | once |
+
+A run from 9 December goes on only if its best model is the same without TED; if not it is set
+aside (`*_chosen_with_ted`) and trained again.
 
 ## Expected
-Best: audio gains 2 to 4 points on AMI and in noise; the adapter adds a few points below 0 dB.
-Realistic: gains on AMI and in noise, little change on clean TED and films.
-Worst: gains on AMI only and losses elsewhere; then step 0 stays the best and nothing is adopted.
+Best: 3 to 4 points on AMI and more in noise. Realistic: 1 to 2 points on AMI, gains below 0 dB, no
+measurable change on film. Worst: no system beats Parakeet and the report says so.
 
-## Success
-Adopt a model only if it beats Parakeet on validation and does not lose on film or TED test clips
-beyond noise (films: 43 clips, so several points).
+## Budget and stop rule
+72 hours of running time on one RTX 4080 SUPER, the last 8 kept for the test and report. One seed per
+run. The public demo stays up; the private one is paused and brought back at the end.
 
-## Budget
-One RTX 4080 SUPER shared with two demos (about 6 GB free). Data about 30 GB downloaded, about
-18 GB kept. One seed per run: small differences are not evidence.
+## How to run
+`bash backend/alienware.sh` on the laptop; see backend/README.md.
