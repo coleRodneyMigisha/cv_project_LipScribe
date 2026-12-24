@@ -86,9 +86,14 @@ def main() -> int:
         notes.append("not answering now: " + ", ".join(down))
     for stage in ("audio", "av"):
         h = ROOT / "runs_pk" / stage / "history.jsonl"
-        rows = [json.loads(x) for x in h.read_text().splitlines() if x.endswith("}")] if h.exists() else []
+        steps = []
+        for x in h.read_text(errors="replace").splitlines() if h.exists() else []:
+            try:
+                steps.append(int(json.loads(x)["step"]))
+            except (ValueError, KeyError, TypeError):
+                pass                              # a power cut can leave half a line; this is only a note
         done = (ROOT / "runs_pk" / stage / "DONE").exists()
-        print(f"9 December run, {stage}: " + (f"{'finished' if done else 'reached'} at step {rows[-1]['step']}" if rows
+        print(f"9 December run, {stage}: " + (f"{'finished' if done else 'reached'} at step {steps[-1]}" if steps
                                             else "nothing yet"))
     print(f"disk: {free:.0f} GB free, about {need:.0f} needed; memory {ram:.0f} GB")
     for n in notes:

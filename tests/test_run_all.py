@@ -223,3 +223,252 @@ def test_the_real_plan_is_sound():
         assert (REPO / d["cmd"][2]).is_file()
         seen.append(d["name"])
     assert seen[-1] == "report"
+
+
+# ------------------------------------------------------------------ attacks on the unattended run
+
+def alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1][0] != "Z"
+    except OSError:
+        return False
+
+
+def kill_runner(b) -> None:
+    os.kill(job_pid(b), signal.SIGKILL)
+    b.until(lambda: not job_pid(b))
+
+
+def patch(b, old: str, new: str) -> None:
+    text = b.script.read_text()
+    assert old in text
+    b.script.write_text(text.replace(old, new))
+
+
+LONG = "echo $$ >> work/pids; [ -f work/go ] || exec sleep 60"
+
+
+def test_a_step_the_runner_never_wrote_down_is_still_ended(box):
+    b = box(sh("long", LONG))
+    b("start")
+    b.until(lambda: (b.root / "work/pids").read_text())
+    step = int((b.root / "work/pids").read_text())
+    kill_runner(b)
+    state = b.state()
+    state.pop("child", None)                             # killed between starting the step and saving it
+    (b.root / "logs/all/state.json").write_text(json.dumps(state))
+    (b.root / "work/go").touch()
+    b("watch")
+    b.until(b.finished)
+    assert not alive(step)
+
+
+def test_stop_also_ends_a_step_whose_runner_was_killed(box):
+    b = box(sh("long", LONG))
+    b("start")
+    b.until(lambda: (b.root / "work/pids").read_text())
+    step = int((b.root / "work/pids").read_text())
+    kill_runner(b)
+    assert "progress is kept" in b("stop").stdout
+    assert not alive(step)
+
+
+def test_a_worker_that_left_the_group_does_not_outlive_its_step(box):
+    b = box(sh("daemon", "setsid sleep 60 > /dev/null 2>&1 & echo $! > work/worker"))
+    b("start")
+    b.until(b.finished)
+    assert not alive(int((b.root / "work/worker").read_text()))
+
+
+@pytest.mark.parametrize("junk", [b"[]", b"null", b'{"stages": []}', b'{"stages": {"one": 3}, "active": "x"}',
+                                  b"\xff\xfe\0", b'{"stages": {"one": {"starts": "many"}}}'])
+def test_a_foreign_state_file_does_not_stop_the_run(box, junk):
+    b = box(sh("one", "echo x >> work/one"))
+    (b.root / "logs/all").mkdir(parents=True)
+    (b.root / "logs/all/state.json").write_bytes(junk)
+    assert "started" in b("start").stdout
+    b.until(b.finished, 15)
+    assert b.result("one") == "done"
+    assert (b.root / "logs/all/state.damaged").read_bytes() == junk
+
+
+@pytest.mark.parametrize("junk", ["[]", "null", '"x"', "{", "{}"])
+def test_a_damaged_comparison_result_does_not_crash_the_runner(box, junk):
+    b = box(sh("usr", "touch work/usr", when="usr"))
+    (b.root / "runs_pk/lips").mkdir(parents=True)
+    (b.root / "runs_pk/lips/compare.json").write_text(junk)
+    b("start")
+    b.until(b.finished, 15)
+    assert b.result("usr") == "skipped"
+
+
+@pytest.mark.parametrize("name", ["state.tmp", "run.log"])
+def test_a_record_that_cannot_be_written_does_not_stop_the_run(box, name):
+    b = box(sh("one", "touch work/one") + sh("two", "touch work/two"))
+    (b.root / "logs/all" / name).mkdir(parents=True)       # as a full disk: the write raises
+    b("start")
+    b.until(b.finished, 15)
+    assert (b.root / "work/two").exists()
+
+
+def test_a_heartbeat_from_the_future_does_not_hide_a_hang(box):
+    b = box(sh("hang", "[ -f work/again ] && exit 0; touch work/again; touch -d '+1 day' logs/train/heartbeat; exec sleep 60",
+               stall=2))
+    b("start")
+    b.until(b.finished, 20)
+    assert "no progress" in (b.root / "logs/all/run.log").read_text()
+
+
+def test_a_removed_heartbeat_does_not_crash_the_runner(box):
+    b = box(sh("one", "rm -f logs/train/heartbeat; sleep 1; touch work/one"))
+    b("start")
+    b.until(b.finished, 15)
+    assert b.result("one") == "done" and "started (try 2)" not in (b.root / "logs/all/run.log").read_text()
+
+
+def test_a_pause_set_before_the_clock_went_back_ends(box):
+    b = box(sh("one", "touch work/one"))
+    (b.root / "logs/all").mkdir(parents=True)
+    (b.root / "logs/all/state.json").write_text(json.dumps(
+        {"stages": {"one": {"status": "waiting", "not_before": time.time() + 1e7}}}))
+    b("watch")
+    b.until(b.finished, 15)
+
+
+def test_a_step_that_keeps_taking_the_runner_down_is_given_up(box):
+    b = box(sh("boom", "echo x >> work/boom; kill -9 $PPID") + sh("other", "touch work/other"))
+    b("start")
+    for _ in range(25):
+        if b.finished():
+            break
+        b("watch")
+        time.sleep(0.5)
+    b.until(b.finished, 5)
+    assert b.result("boom") == "failed" and b.result("other") == "done"
+    assert (b.root / "work/boom").read_text().count("x") == 15
+
+
+def test_a_flood_of_output_does_not_fill_the_disk(box):
+    b = box(sh("loud", "head -c 3000000 /dev/zero | tr '\\0' a; echo; sleep 2; echo the end"))
+    if "LOG_MAX" in b.script.read_text():
+        patch(b, "LOG_MAX = 200 << 20", "LOG_MAX = 1 << 20")
+    b("start")
+    b.until(b.finished)
+    log = b.root / "logs/all/loud.log"
+    assert log.stat().st_size < 1 << 20 and "the end" in log.read_text(errors="replace")
+
+
+def test_a_step_waits_for_disk_space_instead_of_failing(box):
+    b = box(sh("big", "touch work/big", disk=10**7) + sh("small", "touch work/small"))
+    b("start")
+    b.until(lambda: b.result("small") == "done")
+    s = b.state()["stages"]["big"]
+    assert s["status"] == "waiting" and "disk" in s["why"] and not (b.root / "work/big").exists()
+
+
+def test_a_long_try_forgets_the_earlier_waiting(box):
+    b = box(sh("dl", "[ -f work/b ] && exit 0; [ -f work/a ] && { touch work/b; sleep 2; echo quota; exit 75; }; "
+               "touch work/a; echo quota; exit 75"))
+    patch(b, "MAX_WAIT = 5, 15, 24 * H", "MAX_WAIT = 5, 15, 2000.0")
+    patch(b, "LONG_RUN = 0.5 * H", "LONG_RUN = 0.5")
+    patch(b, "last_line(log), 1800)", "last_line(log), 1.5)")
+    patch(b, 's["waited"] += pause', 's["waited"] += 1500')
+    b("start")
+    b.until(b.finished)
+    assert b.result("dl") == "done"
+
+
+def test_other_cron_lines_are_kept_byte_for_byte(box):
+    b = box(sh("one", "true"))
+    theirs = b"# caf\xe9\n*/5 * * * * printf 'a\x0cb\\%s'\n\n@reboot x\n"
+    b.tab.write_bytes(theirs)
+    assert "started" in b("start").stdout
+    b.until(b.finished)
+    b.until(lambda: not job_pid(b))
+    assert b.tab.read_bytes() == theirs
+
+
+def private_demo(b) -> Path:
+    """The real run_private.sh in the old copy, with a pretend server."""
+    (b.old / "backend").mkdir(parents=True)
+    (b.old / "logs/private").mkdir(parents=True)
+    (b.old / "backend/run_private.sh").write_text((REPO / "backend/run_private.sh").read_text())
+    b.env.update(PRIVATE_CMD="sleep 60", MIN_FREE_MB="0", PRIVATE_PORT="1")
+    return b.old / "logs/private"
+
+
+def hold(lock: Path, seconds: float) -> subprocess.Popen:
+    """The demo's own watchdog is busy for a moment."""
+    p = subprocess.Popen(["flock", str(lock), "sleep", str(seconds)])
+    time.sleep(0.3)
+    return p
+
+
+def test_a_busy_demo_watchdog_does_not_leave_the_demo_running_or_off(box):
+    b = box(sh("one", "touch work/one; until [ -f work/go ]; do sleep 0.1; done"))
+    s = private_demo(b)
+    try:
+        busy = hold(s / "lock", 4)
+        b("start")
+        b.until(lambda: (b.root / "work/one").exists())
+        assert (s / "disabled").exists()                 # really paused
+        busy.wait()
+        busy = hold(s / "lock", 4)
+        (b.root / "work/go").touch()
+        b.until(b.finished)
+        b.until(lambda: not job_pid(b))
+        busy.wait()
+        assert not (s / "disabled").exists()             # really given back
+    finally:
+        if (s / "pid").exists() and alive(int((s / "pid").read_text())):
+            os.kill(int((s / "pid").read_text()), signal.SIGKILL)
+
+
+def test_a_demo_left_paused_after_the_end_is_given_back_by_cron(box):
+    b = box(sh("one", "true"))
+    (b.old / "backend").mkdir(parents=True)
+    (b.old / "backend/run_private.sh").write_text('echo "$1" >> calls\n')
+    (b.root / "logs/all").mkdir(parents=True)
+    (b.root / "logs/all/finished").touch()               # power went between the end and giving it back
+    (b.root / "logs/all/demo_paused").touch()
+    b("watch")
+    assert (b.old / "calls").read_text() == "start\n" and not (b.root / "logs/all/demo_paused").exists()
+
+
+def test_a_pause_that_was_noted_but_not_done_is_done(box):
+    b = box(sh("one", "true"))
+    (b.old / "backend").mkdir(parents=True)
+    (b.old / "backend/run_private.sh").write_text(
+        'echo "$1" >> calls; if [ $1 = stop ]; then touch logs/private/disabled; else rm -f logs/private/disabled; fi\n')
+    (b.root / "logs/all").mkdir(parents=True)
+    (b.root / "logs/all/demo_paused").touch()            # killed between the note and the stop
+    (b.old / "logs/private").mkdir(parents=True)
+    (b.old / "logs/private/lock").touch()                # left by the demo's own watchdog
+    b("start")
+    b.until(b.finished)
+    b.until(lambda: not job_pid(b))
+    assert (b.old / "calls").read_text() == "stop\nstart\n"
+
+
+@pytest.mark.parametrize("history", ['{"step": 1, "lo{"step": 2}\n{"step": 3}\n', "3}\n[1]}\n", '{"a": 1}\n'])
+def test_a_torn_training_history_does_not_fail_the_first_check(tmp_path, monkeypatch, history):
+    import importlib.util
+    import types
+    spec = importlib.util.spec_from_file_location("pk_check", REPO / "scripts/pk_check.py")
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    cuda = types.SimpleNamespace(is_available=lambda: False)
+    fake = types.ModuleType("lipscribe.data.dataset")
+    fake.read_noise_pool = lambda *a: ["run"]
+    auto = types.SimpleNamespace(from_pretrained=lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, "transformers", types.SimpleNamespace(AutoConfig=auto, AutoProcessor=auto))
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    monkeypatch.setitem(sys.modules, "lipscribe", types.ModuleType("lipscribe"))
+    monkeypatch.setitem(sys.modules, "lipscribe.data", types.ModuleType("lipscribe.data"))
+    monkeypatch.setitem(sys.modules, "lipscribe.data.dataset", fake)
+    for name, value in dict(ROOT=tmp_path, MODULES=[], FILES=[], SITES=[], need_gb=lambda: 0).items():
+        monkeypatch.setattr(check, name, value)
+    (tmp_path / "run").touch()
+    (tmp_path / "runs_pk/audio").mkdir(parents=True)
+    (tmp_path / "runs_pk/audio/history.jsonl").write_text(history)
+    assert check.main() == 75                            # it got to the end: only the pretend GPU is missing
