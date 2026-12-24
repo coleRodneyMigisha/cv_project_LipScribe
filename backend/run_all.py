@@ -82,7 +82,9 @@ def say(msg: str) -> None:
 
 
 def fits(value, default) -> bool:
-    return isinstance(value, str if isinstance(default, str) else (int, float))
+    if isinstance(default, str):
+        return isinstance(value, str)
+    return isinstance(value, (int, float)) and 0 <= value < 1e12      # not inf, nan or negative
 
 
 def load() -> dict:
@@ -165,7 +167,7 @@ def trim(log: Path) -> None:
             return
         with open(log, "rb") as f:
             f.seek(-(LOG_MAX // 10), os.SEEK_END)
-            tail = f.read()
+            tail = f.read(LOG_MAX // 10)
         os.truncate(log, 0)
         with open(log, "ab") as f:
             f.write(tail)
@@ -177,7 +179,7 @@ def last_line(log: Path) -> str:
     try:
         with open(log, "rb") as f:
             f.seek(max(0, log.stat().st_size - 4000))
-            lines = [x.strip() for x in f.read().decode(errors="replace").splitlines() if x.strip()]
+            lines = [x.strip() for x in f.read(4000).decode(errors="replace").splitlines() if x.strip()]
         return lines[-1][:200] if lines else ""
     except FileNotFoundError:
         return ""
@@ -470,8 +472,8 @@ def job() -> None:
 def watch() -> None:
     if (S / "stopped").exists():
         return
-    if (S / "finished").exists():               # cut off, or refused, while giving the demo back
-        if (S / "demo_paused").exists() and (held := lock()) is not None:
+    if (S / "finished").exists():               # cut off, or refused, while tidying up
+        if (held := lock()) is not None:
             give_back()
             if not (S / "demo_paused").exists():
                 cron(False)

@@ -93,7 +93,17 @@ def test_a_failed_step_is_retried_then_only_its_dependants_are_skipped(box):
     assert (b.root / "work/bad").read_text().count("x") == 5 and (b.root / "work/good").read_text().count("x") == 1
     assert "why it broke" in b.state()["stages"]["bad"]["why"]
     assert not (b.root / "work/child").exists()
-    assert b.tab.read_text() == "*/5 * * * * someone elses job\n"        # its own entry is gone, the other is kept
+    b.until(lambda: b.tab.read_text() == "*/5 * * * * someone elses job\n")   # its own entry goes, the other stays
+
+
+def test_a_runner_killed_just_after_finishing_still_takes_its_cron_entry_away(box):
+    b = box(sh("one", "true"))
+    before = b.tab.read_text()
+    b("start")
+    b.until(lambda: b.finished() and b.tab.read_text() == before)
+    b.tab.write_text(before + f"*/5 * * * * x watch # lipscribe run_all {b.root}\n")      # as if it was cut off
+    b("watch")
+    assert b.tab.read_text() == before
 
 
 def test_waiting_steps_let_others_run_and_come_back(box, tmp_path):
@@ -208,6 +218,28 @@ def test_a_demo_that_was_off_stays_off(box):
     b("start")
     b.until(b.finished)
     assert not (b.old / "calls").exists()
+
+
+def test_an_endless_log_is_read_only_in_part(box):
+    """/dev/full gives zeros for ever: reading "the rest" of it once used up the laptop's memory."""
+    import resource
+    b = box(sh("one", "true"))
+    (b.root / "logs/all").mkdir(parents=True)
+    os.symlink("/dev/full", b.root / "logs/all/one.log")
+    code = f"import sys; sys.path.insert(0, {str(b.root / 'backend')!r}); import run_all as r; r.last_line(r.S / 'one.log')"
+    cap = 500 << 20
+    subprocess.run([sys.executable, "-c", code], env=b.env, check=True, timeout=20,
+                   preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (cap, cap)))
+
+
+@pytest.mark.parametrize("junk", ['{"active": 1e999}', '{"active": -5}', '{"stages": {"one": {"not_before": 1e999}}}'])
+def test_impossible_numbers_in_the_state_do_not_stop_the_run(box, junk):
+    b = box(sh("one", "true"))
+    (b.root / "logs/all").mkdir(parents=True)
+    (b.root / "logs/all/state.json").write_text(junk)
+    b("start")
+    b.until(b.finished)
+    assert b.result("one") == "done"
 
 
 def test_the_real_plan_is_sound():
