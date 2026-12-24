@@ -79,3 +79,7 @@ tectonic.zip
 # local run (docs/LOCAL_RUN.md)
 .venv-local/
 *.part
+
+# Parakeet training output (scripts/pk_data.py, scripts/pk_train.py)
+/data_pk*/
+/runs_pk*/
