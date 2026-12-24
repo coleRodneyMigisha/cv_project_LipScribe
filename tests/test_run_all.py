@@ -60,7 +60,7 @@ class Box:
                 pass
             time.sleep(0.05)
         log = self.root / "logs/all/run.log"
-        raise AssertionError(log.read_text() if log.exists() else "nothing was logged")
+        raise AssertionError(log.open().read(20000) if log.exists() else "nothing was logged")
 
     def finished(self) -> bool:
         return (self.root / "logs/all/finished").exists()
@@ -218,6 +218,25 @@ def test_a_demo_that_was_off_stays_off(box):
     b("start")
     b.until(b.finished)
     assert not (b.old / "calls").exists()
+
+
+def test_on_a_full_disk_the_run_waits_and_then_goes_on(box):
+    b = box(sh("one", "touch work/one") + sh("child", "touch work/child", needs=["one"]))
+    logs = b.root / "logs/all"
+    logs.mkdir(parents=True)
+    full = [logs / n for n in ("run.log", "job.log", "one.log", "state.tmp")]
+    for f in full:
+        os.symlink("/dev/full", f)
+    b("start")
+    time.sleep(3)
+    assert job_pid(b), "the runner died"
+    assert not (logs / "finished").exists() and not (b.root / "work/one").exists()
+    for f in full:
+        f.unlink()
+    b("stop")
+    b("start")
+    b.until(b.finished)
+    assert b.result("one") == b.result("child") == "done"
 
 
 def test_an_endless_log_is_read_only_in_part(box):

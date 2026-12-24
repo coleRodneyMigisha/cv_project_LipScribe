@@ -78,7 +78,10 @@ def say(msg: str) -> None:
         with open(S / "run.log", "a") as f:
             f.write(line + "\n")
     except OSError as e:                       # a full disk must not end the run
-        print(f"{line} (run.log: {e})", file=sys.stderr, flush=True)
+        try:
+            print(f"{line} (run.log: {e})", file=sys.stderr, flush=True)
+        except OSError:                        # job.log is on the same disk
+            pass
 
 
 def fits(value, default) -> bool:
@@ -296,12 +299,18 @@ def run_stage(st: dict, d: dict) -> None:
     s.update(status="running", why="", starts=s["starts"] + 1)
     save(st)                                   # before it runs: the start counts even if we die now
     say(f"{d['name']}: started (try {s['starts']})")
-    HEART.parent.mkdir(parents=True, exist_ok=True)
-    HEART.touch()
+    try:
+        HEART.parent.mkdir(parents=True, exist_ok=True)
+        HEART.touch()
+        with open(log, "ab", buffering=0) as out:
+            out.write(f"\n===== {time.strftime('%F %T')} try {s['starts']}\n".encode())
+    except OSError as e:                       # a full disk is not the step's fault
+        s["starts"] -= 1
+        later(st, d, f"cannot write its log: {e}", 300)
+        return
     began, stalled, late, halted = time.monotonic(), False, False, False
     with open(log, "a") as out:
         try:
-            os.write(out.fileno(), f"\n===== {time.strftime('%F %T')} try {s['starts']}\n".encode())
             p = subprocess.Popen(d["cmd"], cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, start_new_session=True)
         except OSError as e:
