@@ -4,8 +4,11 @@ Used by scripts/pk_data.py and scripts/pk_train.py (experiments/SPEC.md).
 """
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
 
 import torch
 from torch import nn
@@ -73,6 +76,53 @@ def segment_words(words, max_gap: float = 0.6, max_s: float = 10.0, min_s: float
         if min_s <= end - start <= max_s + 1.0 and score_words(text):
             out.append((start, end, text))
     return out
+
+
+# ------------------------------------------------------------------ files shared by the scripts
+
+SCORED = {"ami_dev": 600, "ami_test": 1500}      # a fixed pick of clips; the film sets are used whole
+
+
+def scored_rows(data: Path, name: str) -> list[dict]:
+    """The clips of one validation or test set that are scored; [] if the set is not there."""
+    path = Path(data) / f"{name}.jsonl"
+    if not path.exists():
+        return []
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    return sorted(rows, key=lambda r: zlib.crc32(r["id"].encode()))[:SCORED[name]] if name in SCORED else rows
+
+
+def crops_file(data: Path, uid: str) -> Path:
+    return Path(data) / "crops" / f"{uid}.npz"
+
+
+def usr_file(data: Path, size: str, uid: str) -> Path:
+    return Path(data) / f"lips_usr_{size}" / f"{uid}.npz"
+
+
+# ------------------------------------------------------------------ runs that were chosen on TED
+
+def without_ted(history: list[dict], patience: int, steps: int) -> dict:
+    """Replay a run's validation history without its TED columns.
+
+    -> {"same": whether the saved best model is still the best, "best": its WER, "bad": evaluations
+    without a gain since, "over": whether early stopping or the step limit has ended the run}.
+    """
+    saved = new = None
+    best, bad, rows = float("inf"), 0, []
+    for h in history:
+        kept = {k: v for k, v in h.items() if "|" in k and not k.startswith("ted|")}
+        mean = sum(kept.values()) / len(kept) if kept else float("inf")
+        if h["improved"]:
+            saved = h["step"]
+        improved = mean < best - 0.05
+        if improved:
+            best, bad, new = mean, 0, h["step"]
+        else:
+            bad += 1
+        rows.append({"step": h["step"], "improved": improved, **kept, "mean": round(mean, 2)})
+    over = bad >= patience or (bool(rows) and rows[-1]["step"] >= steps)
+    return {"same": saved == new, "best": best, "bad": bad, "over": over, "history": rows}
 
 
 class LipAdapter(nn.Module):

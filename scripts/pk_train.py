@@ -1,12 +1,15 @@
-"""Train and test the Parakeet models (experiments/SPEC.md). Resumes from the last checkpoint.
+"""Train the Parakeet models (experiments/SPEC.md). Resumes from the last checkpoint.
 
   python scripts/pk_train.py audio     # adapt the top layers of Parakeet (audio only)
   python scripts/pk_train.py av        # lip adapter on top of the best audio model (audio-visual)
-  python scripts/pk_train.py test      # once: base, adapted and audio-visual on the test sets
+  python scripts/pk_train.py av_usr    # the same with USR 2.0 lip features (only if USR 2.0 won)
   PK_DATA=data_pk_smoke PK_RUNS=runs_pk_smoke python scripts/pk_train.py audio --smoke   # a few steps
 
-Models are chosen on validation only (AMI dev, film_val, ted_val; clean and 0 dB). Step 0 is a
-candidate, so a stage that never improves on its starting model keeps the starting model.
+Models are chosen on validation only (AMI dev and film_val; clean and 0 dB). Step 0 is a
+candidate, so a stage that never improves on its starting model keeps the starting model. A run
+from before 24 December 2026 was also chosen on TED clips: it goes on only if its best model is the
+same without them, otherwise it is moved to <stage>_chosen_with_ted and trained again.
+The test sets are scored by scripts/pk_lips.py.
 """
 from __future__ import annotations
 
@@ -29,7 +32,8 @@ from lipscribe.app.parakeet import ASR_ID, ctc_labels
 from lipscribe.data.dataset import read_noise_pool
 from lipscribe.preprocessing.features import rms_normalise
 from lipscribe.preprocessing.noise import NoisePool
-from lipscribe.training_pk import LipAdapter, score_words, word_errors
+from lipscribe.fusion_pk import errors, wer
+from lipscribe.training_pk import LipAdapter, scored_rows, usr_file, without_ted
 
 SR = 16000
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +42,8 @@ RUNS = ROOT / os.environ.get("PK_RUNS", "runs_pk")
 NOISE_SPLITS = ROOT / "Data/Noise_splits/splits.csv"
 SEED = 7
 TOP_LAYERS = 6
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
+ASR = os.environ.get("PK_ASR", ASR_ID)         # a tiny model in the self-test
 
 CFG = {
     "audio": {"steps": 6000, "accum": 4, "max_s": 48.0, "lr": 1.5e-5, "warmup": 300, "eval_every": 500,
@@ -45,6 +51,7 @@ CFG = {
     "av": {"steps": 6000, "accum": 2, "max_s": 80.0, "lr": 2e-4, "warmup": 300, "eval_every": 500,
            "patience": 6, "save_every": 200},
 }
+CFG["av_usr"] = CFG["av"]
 
 
 def say(msg: str) -> None:
@@ -52,7 +59,9 @@ def say(msg: str) -> None:
 
 
 def beat() -> None:
-    (ROOT / "logs/train/heartbeat").touch()
+    hb = ROOT / "logs/train/heartbeat"
+    hb.parent.mkdir(parents=True, exist_ok=True)
+    hb.touch()
 
 
 def manifest(name: str) -> list[dict]:
@@ -71,9 +80,9 @@ class Clips(Dataset):
     """One clip -> Parakeet features, target ids and (audio-visual) lip features."""
 
     def __init__(self, rows, processor, train: bool, lips: bool, snr: float | None = None,
-                 noise_split: str = "train"):
+                 noise_split: str = "train", lip_dim: int = 768):
         self.rows, self.processor, self.train, self.lips, self.snr = rows, processor, train, lips, snr
-        self.noise_split, self._noise = noise_split, None
+        self.noise_split, self._noise, self.lip_dim = noise_split, None, lip_dim
         self.rirs = [r["audio"] for r in manifest("rirs")] if train else []
 
     def __len__(self):
@@ -105,7 +114,8 @@ class Clips(Dataset):
                 a = np.asarray(self.noise().mix(a, snr, rng)[0], np.float32)
         return a
 
-    def __getitem__(self, i):
+    def wave(self, i) -> np.ndarray:
+        """The sound of one clip, with this dataset's noise, before level normalisation."""
         r = self.rows[i]
         a = sf.read(r["audio"], dtype="float32")[0]
         if self.train:
@@ -113,10 +123,14 @@ class Clips(Dataset):
         elif self.snr is not None:
             rng = random.Random(zlib.crc32(f"{r['id']}|{self.snr:g}".encode()))
             a = np.asarray(self.noise().mix(a, self.snr, rng)[0], np.float32)
-        a = rms_normalise(np.asarray(a, np.float32))
+        return np.asarray(a, np.float32)
+
+    def __getitem__(self, i):
+        r = self.rows[i]
+        a = rms_normalise(self.wave(i))
         x = self.processor.feature_extractor(a, sampling_rate=SR, return_tensors="pt")
         frames = int(x["attention_mask"][0].sum())
-        item = {"feats": x["input_features"][0, :frames], "text": r["text"],
+        item = {"feats": x["input_features"][0, :frames], "text": r["text"], "id": r["id"],
                 "target": self.processor.tokenizer(r["text"]).input_ids}
         if self.lips:
             if r["lips"]:
@@ -124,7 +138,7 @@ class Clips(Dataset):
                 item["lips"] = torch.from_numpy(z["feats"].astype(np.float32))
                 item["valid"] = torch.from_numpy(z["valid"][:len(item["lips"])].copy())
             else:
-                item["lips"], item["valid"] = torch.zeros(2, 768), torch.zeros(2, dtype=torch.bool)
+                item["lips"], item["valid"] = torch.zeros(2, self.lip_dim), torch.zeros(2, dtype=torch.bool)
         return item
 
 
@@ -134,7 +148,7 @@ def collate(items):
            "mask": pad([torch.ones(len(x["feats"]), dtype=torch.long) for x in items], batch_first=True),
            "targets": torch.tensor([t for x in items for t in x["target"]], dtype=torch.long),
            "target_lengths": torch.tensor([len(x["target"]) for x in items]),
-           "texts": [x["text"] for x in items]}
+           "texts": [x["text"] for x in items], "ids": [x["id"] for x in items]}
     if "lips" in items[0]:
         out["lips"] = pad([x["lips"] for x in items], batch_first=True)
         out["valid"] = pad([x["valid"] for x in items], batch_first=True)
@@ -159,23 +173,52 @@ def batches(rows, max_s: float, rng: random.Random) -> list[list[int]]:
 
 
 def loader(ds: Dataset, index_batches, workers: int = 6) -> DataLoader:
-    return DataLoader(ds, batch_sampler=index_batches, collate_fn=collate, num_workers=workers, pin_memory=True,
+    workers = min(workers, int(os.environ.get("PK_WORKERS", workers)))
+    return DataLoader(ds, batch_sampler=index_batches, collate_fn=collate, num_workers=workers, pin_memory=DEV == "cuda",
                       worker_init_fn=lambda _: torch.set_num_threads(1), prefetch_factor=3 if workers else None)
 
 
 # ------------------------------------------------------------------ model
 
+def usr_size() -> str:
+    """Which USR 2.0 won the lips-only comparison."""
+    return json.loads((RUNS / "lips/compare.json").read_text())["size"]
+
+
+def with_lips(rows: list[dict], stage: str) -> list[dict]:
+    """The rows with the lip features this stage uses ("" where a clip has none)."""
+    if stage != "av_usr":
+        return rows
+    paths = [usr_file(DATA, usr_size(), r["id"]) for r in rows]
+    return [{**r, "lips": str(p) if p.exists() else ""} for r, p in zip(rows, paths)]
+
+
 class Model:
     def __init__(self, stage: str):
         from transformers import AutoModelForCTC, AutoProcessor
-        self.processor = AutoProcessor.from_pretrained(ASR_ID)
-        self.asr = AutoModelForCTC.from_pretrained(ASR_ID, dtype=torch.float32).cuda().eval()
+        self.processor = AutoProcessor.from_pretrained(ASR)
+        self.asr = AutoModelForCTC.from_pretrained(ASR, dtype=torch.float32).to(DEV).eval()
         self.asr.requires_grad_(False)
         self.blank = self.asr.config.vocab_size - 1
         self.labels = ctc_labels(self.processor.tokenizer.get_vocab(), self.blank + 1, self.blank)
-        self.adapter = None
-        if stage == "av":
-            self.adapter = LipAdapter().cuda()
+        self.stage, self.adapter, self.lip_dim = stage, None, 768
+        if stage == "av_usr":
+            from lipscribe.models.usr2 import SIZES
+            self.lip_dim = SIZES[usr_size()]["adim"]
+        if stage != "audio":
+            self.adapter = LipAdapter(audio_dim=self.asr.config.encoder_config.hidden_size,
+                                      lip_dim=self.lip_dim).to(DEV)
+
+    @classmethod
+    def trained(cls, stage: str) -> "Model":
+        """A finished stage with its best weights; "base" is Parakeet as downloaded."""
+        m = cls("audio" if stage == "base" else stage)
+        if stage != "base" and (RUNS / "audio/best.pt").exists():
+            m.load_audio_weights(RUNS / "audio/best.pt")
+        if m.adapter is not None:
+            m.adapter.load_state_dict(torch.load(RUNS / stage / "best.pt", map_location="cpu", weights_only=True))
+            m.adapter.eval()
+        return m
 
     def audio_params(self) -> list[tuple[str, torch.nn.Parameter]]:
         first = len(self.asr.encoder.layers) - TOP_LAYERS
@@ -189,15 +232,15 @@ class Model:
 
     def logits(self, b: dict) -> tuple[torch.Tensor, torch.Tensor]:
         """(B, T, V) float32 and the number of frames of each clip."""
-        feats, mask = b["feats"].cuda(non_blocking=True), b["mask"].cuda(non_blocking=True)
+        feats, mask = b["feats"].to(DEV, non_blocking=True), b["mask"].to(DEV, non_blocking=True)
         lengths = self.asr.encoder._get_subsampling_output_length(mask.sum(-1)).long()
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.autocast(DEV, dtype=torch.bfloat16):
             if self.adapter is None:
                 out = self.asr(input_features=feats, attention_mask=mask).logits
             else:
                 with torch.no_grad():
                     h = self.asr.encoder(input_features=feats, attention_mask=mask).last_hidden_state
-                h = self.adapter(h.float(), b["lips"].cuda(), b["valid"].cuda(), lengths.clamp(max=h.size(1)))
+                h = self.adapter(h.float(), b["lips"].to(DEV), b["valid"].to(DEV), lengths.clamp(max=h.size(1)))
                 out = self.asr.ctc_head(h)           # takes (B, T, D), as the model itself calls it
         return out.float(), lengths.clamp(max=out.size(1))
 
@@ -212,67 +255,117 @@ class Model:
         return out
 
     @torch.no_grad()
-    def wer(self, rows, snr: float | None, noise_split: str, lips: bool) -> float:
-        ds = Clips(rows, self.processor, train=False, lips=lips, snr=snr, noise_split=noise_split)
-        errors = words = 0
-        was = self.adapter.training if self.adapter is not None else False
-        if self.adapter is not None:
+    def transcribe(self, rows, snr: float | None, noise_split: str, use=None) -> dict[str, str]:
+        """id -> sentence. use(id, log probabilities) receives each clip's CTC output if given."""
+        lips = self.adapter is not None
+        ds = Clips(with_lips(rows, self.stage), self.processor, train=False, lips=lips, snr=snr,
+                   noise_split=noise_split, lip_dim=self.lip_dim)
+        was = lips and self.adapter.training
+        if lips:
             self.adapter.eval()
+        out = {}
         for b in loader(ds, batches(rows, 60.0, random.Random(0)), workers=4):
-            hyps = self.decode(*self.logits(b))
-            for ref, hyp in zip(b["texts"], hyps):
-                r = score_words(ref)
-                errors += word_errors(r, score_words(hyp))
-                words += len(r)
+            logits, lengths = self.logits(b)
+            out.update(zip(b["ids"], self.decode(logits, lengths)))
+            if use is not None:
+                lp = logits.log_softmax(-1).cpu().numpy()
+                for i, uid in enumerate(b["ids"]):
+                    use(uid, lp[i, :int(lengths[i])])
             beat()
-        if self.adapter is not None:
+        if lips:
             self.adapter.train(was)
-        return 100.0 * errors / max(1, words)
+        return out
 
 
-def validate(model: Model, val: dict[str, list], lips: bool) -> dict:
+def validate(model: Model, val: dict[str, list]) -> dict:
     res = {}
     for name, rows in val.items():
-        res[f"{name}|clean"] = model.wer(rows, None, "val", lips)
-        res[f"{name}|0dB"] = model.wer(rows, 0.0, "val", lips)
+        refs = {r["id"]: r["text"] for r in rows}
+        for cond, snr in (("clean", None), ("0dB", 0.0)):
+            res[f"{name}|{cond}"] = wer(errors(refs, model.transcribe(rows, snr, "val")))
     res["mean"] = float(np.mean(list(res.values())))
     return {k: round(v, 2) for k, v in res.items()}
 
 
 # ------------------------------------------------------------------ training
 
+def drop_ted(stage: str, cfg: dict) -> None:
+    """Bring a run that was also chosen on TED clips in line with the choice without them."""
+    run = RUNS / stage
+    hist = run / "history.jsonl"
+    if not hist.exists():
+        return
+    lines = hist.read_text().splitlines()
+    rows = []
+    for k, line in enumerate(lines):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:                  # a power cut can leave half a last line
+            if k != len(lines) - 1:
+                raise
+    if not any(k.startswith("ted|") for h in rows for k in h):
+        return
+    v = without_ted(rows, cfg["patience"], cfg["steps"])
+    last = run / "last.pt"
+    if not v["same"] or not last.exists() or not (run / "best.pt").exists():
+        retire(stage)
+        return
+    ck = torch.load(last, map_location="cpu", weights_only=True)
+    ck["best"], ck["bad"] = v["best"], v["bad"]
+    atomic_save(ck, last)
+    if not v["over"]:
+        (run / "DONE").unlink(missing_ok=True)
+    tmp = run / "history.tmp"
+    tmp.write_text("".join(json.dumps(h) + "\n" for h in v["history"]))
+    hist.rename(run / "history_with_ted.jsonl")
+    os.replace(tmp, hist)
+    say(f"{stage}: the same model is best without TED (validation WER {v['best']:.2f}); going on from it")
+
+
+def retire(stage: str) -> None:
+    """Set a run aside (nothing is deleted), and any audio-visual run built on it."""
+    for name in ([stage, "av", "av_usr"] if stage == "audio" else [stage]):
+        if (RUNS / name).exists():
+            k = 1
+            while (RUNS / f"{name}_chosen_with_ted{'' if k == 1 else k}").exists():
+                k += 1
+            aside = RUNS / f"{name}_chosen_with_ted{'' if k == 1 else k}"
+            (RUNS / name).rename(aside)
+            say(f"{name}: its best model depended on TED clips; kept in {aside.name}, training again")
+
+
 def train(stage: str, smoke: bool) -> None:
     cfg = dict(CFG[stage])
     run = RUNS / stage
+    drop_ted(stage, cfg)
     run.mkdir(parents=True, exist_ok=True)
     if (run / "DONE").exists():
         say(f"{stage}: already finished")
         return
     torch.manual_seed(SEED)
     model = Model(stage)
-    lips = stage == "av"
+    lips = stage != "audio"
 
     rng = random.Random(SEED)
     if stage == "audio":
         libri = manifest("libri_train")
         rows = manifest("ami_train") + rng.sample(libri, min(12000, len(libri)))
     else:
-        rows = [r for r in manifest("ami_train") if r["lips"]]
-    val = {"ami": sorted(manifest("ami_dev"), key=lambda r: zlib.crc32(r["id"].encode()))[:600],
-           "film": manifest("film_val"),
-           "ted": sorted(manifest("ted_val"), key=lambda r: zlib.crc32(r["id"].encode()))[:300]}
+        rows = [r for r in with_lips(manifest("ami_train"), stage) if r["lips"]]
+    val = {k: v for k, v in (("ami", scored_rows(DATA, "ami_dev")), ("film", scored_rows(DATA, "film_val"))) if v}
+    assert rows and val, "no training or validation clips"
     if smoke:
         cfg.update(steps=12, warmup=2, eval_every=6, save_every=3)
         rows = rows[:300]
         val = {k: v[:20] for k, v in val.items()}
 
-    if stage == "av":
+    if lips:
         best_audio = RUNS / "audio/best.pt"
         if best_audio.exists():
             model.load_audio_weights(best_audio)
-            say("av: starting from the adapted audio model")
+            say(f"{stage}: starting from the adapted audio model")
         else:
-            say("av: starting from Parakeet as downloaded")
+            say(f"{stage}: starting from Parakeet as downloaded")
         params = list(model.adapter.parameters())
         model.adapter.train()
     else:
@@ -292,7 +385,7 @@ def train(stage: str, smoke: bool) -> None:
         return 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, t)))
 
     def weights() -> dict:
-        if stage == "av":
+        if lips:
             return {k: v.detach().cpu() for k, v in model.adapter.state_dict().items()}
         return {n: p.detach().cpu() for n, p in model.audio_params()}
 
@@ -300,7 +393,7 @@ def train(stage: str, smoke: bool) -> None:
     last = run / "last.pt"
     if last.exists():
         ck = torch.load(last, map_location="cpu", weights_only=True)
-        if stage == "av":
+        if lips:
             model.adapter.load_state_dict(ck["weights"])
         else:
             model.asr.load_state_dict(ck["weights"], strict=False)
@@ -314,7 +407,7 @@ def train(stage: str, smoke: bool) -> None:
 
     def evaluate_now():
         nonlocal best, bad
-        res = validate(model, val, lips)
+        res = validate(model, val)
         improved = res["mean"] < best - 0.05
         if improved:
             best, bad = res["mean"], 0
@@ -329,7 +422,7 @@ def train(stage: str, smoke: bool) -> None:
         evaluate_now()                       # the starting model is the one to beat
         save_last()
 
-    ds = Clips(rows, model.processor, train=True, lips=lips)
+    ds = Clips(rows, model.processor, train=True, lips=lips, lip_dim=model.lip_dim)
     opt.zero_grad(set_to_none=True)
     micro, running, skipped = 0, [], 0
     while step < cfg["steps"] and bad < cfg["patience"]:
@@ -338,7 +431,7 @@ def train(stage: str, smoke: bool) -> None:
             try:
                 logits, lengths = model.logits(b)
                 lp = logits.log_softmax(-1).transpose(0, 1)
-                loss = torch.nn.functional.ctc_loss(lp, b["targets"].cuda(), lengths, b["target_lengths"].cuda(),
+                loss = torch.nn.functional.ctc_loss(lp, b["targets"].to(DEV), lengths, b["target_lengths"].to(DEV),
                                                     blank=model.blank, zero_infinity=True)
                 if not torch.isfinite(loss):
                     raise FloatingPointError("loss is not finite")
@@ -365,7 +458,7 @@ def train(stage: str, smoke: bool) -> None:
             beat()
             if step % 50 == 0 or smoke:
                 say(f"{stage} step {step}/{cfg['steps']} loss {np.mean(running[-200:]):.3f} skipped {skipped} "
-                    f"peak {torch.cuda.max_memory_reserved() / 1e9:.1f} GB")
+                    f"peak {torch.cuda.max_memory_reserved() / 1e9 if DEV == 'cuda' else 0:.1f} GB")
             if step % cfg["eval_every"] == 0:
                 evaluate_now()
                 save_last()
@@ -381,44 +474,11 @@ def train(stage: str, smoke: bool) -> None:
     say(f"{stage}: finished at step {step}, best validation WER {best:.2f}")
 
 
-# ------------------------------------------------------------------ the one test run
-
-def test() -> None:
-    out = RUNS / "test.json"
-    res = json.loads(out.read_text()) if out.exists() else {}
-    ami = sorted(manifest("ami_test"), key=lambda r: zlib.crc32(r["id"].encode()))[:1500]
-    sets = {"ami": ami, "film": manifest("film_test"), "ted": manifest("ted_test")}
-    for name in ("base", "audio", "av"):
-        if name == "audio" and not (RUNS / "audio/best.pt").exists():
-            continue
-        if name == "av" and not (RUNS / "av/best.pt").exists():
-            continue
-        model = Model("av" if name == "av" else "audio")
-        if name != "base" and (RUNS / "audio/best.pt").exists():
-            model.load_audio_weights(RUNS / "audio/best.pt")
-        if name == "av":
-            model.adapter.load_state_dict(torch.load(RUNS / "av/best.pt", map_location="cpu", weights_only=True))
-            model.adapter.eval()
-        for s, rows in sets.items():
-            for cond, snr in (("clean", None), ("0dB", 0.0), ("-5dB", -5.0), ("-10dB", -10.0)):
-                key = f"{name}|{s}|{cond}"
-                if key not in res:
-                    res[key] = round(model.wer(rows, snr, "test", name == "av"), 2)
-                    out.write_text(json.dumps(res, indent=1))
-                    say(f"test {key}: {res[key]}")
-        del model
-        torch.cuda.empty_cache()
-    (RUNS / "TEST_DONE").touch()
-
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["audio", "av", "test"])
+    ap.add_argument("stage", choices=["audio", "av", "av_usr"])
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args()
     (ROOT / "logs/train").mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(4)
-    if args.stage == "test":
-        test()
-    else:
-        train(args.stage, args.smoke)
+    train(args.stage, args.smoke)

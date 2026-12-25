@@ -325,3 +325,26 @@ ssh -L 8801:127.0.0.1:8801 alienware       # then open http://localhost:8801/?mo
 It restarts the server after a crash, a reboot, three silent health checks or three failed captions
 in a row; waits while the GPU has under 7 GB free; and stops retrying after 4 starts in an hour.
 
+## The unattended Alienware run
+
+One command on the laptop starts every pending experiment ([experiments/SPEC.md](../experiments/SPEC.md)):
+
+```
+bash backend/alienware.sh            # waits for the machine, sends the last commit, starts everything
+bash backend/alienware.sh status     # how far it is
+bash backend/alienware.sh report     # copies the report to reports/alienware_return/
+bash backend/alienware.sh stop       # stops it; the first command goes on from there
+```
+
+The laptop can be off once it says so. The work is done in `~/Desktop/lipscribe_return` by
+`backend/run_all.py`, which:
+
+- checks the machine, then rehearses every script in a few minutes with tiny models;
+- tries a failed step again, gives up after 5 quick failures, and goes on with the steps that do not need it;
+- ends a step that shows no progress, and waits while the GPU is full or a download is refused;
+- resumes after a crash or a reboot (cron, every 5 minutes; the entry is removed at the end);
+- pauses the private demo and starts it again at the end. The public demo is not touched.
+
+If Google Drive keeps refusing the USR 2.0 weights, download them in a browser and put them in
+`~/Desktop/lipscribe_return/weights_inbox/` as `usr2_large.pth` and `usr2_huge.pth`
+(links: https://github.com/ahaliassos/usr2, "high-resource" table).

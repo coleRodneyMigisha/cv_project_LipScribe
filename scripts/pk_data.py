@@ -1,10 +1,13 @@
 """Prepare the Parakeet training data on the Alienware (experiments/SPEC.md). Resumable.
 
-  python scripts/pk_data.py            # cwd = ~/Desktop/lipscribe_parakeet
+  python scripts/pk_data.py            # everything the training needs
+  python scripts/pk_data.py crops      # mouth crops of the validation and test clips
+  python scripts/pk_data.py usr        # USR 2.0 lip features for training (after pk_lips.py compare)
 
 Writes data_pk/: AMI speech segments (audio + lip features), LibriSpeech train-clean-100 audio,
-room impulse responses, and the existing film and TED val/test clips in the same form. Each part
-leaves a <name>.jsonl manifest when complete; a rerun skips what is finished.
+room impulse responses, and the existing film val/test clips in the same form. Each part leaves a
+<name>.jsonl manifest when complete; a rerun skips what is finished. No TED clip is read
+(decision of 24 December 2026); ted_*.jsonl files of an earlier run are ignored.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ import os
 import random
 import shutil
 import subprocess
+import sys
 import tarfile
 import time
 import xml.etree.ElementTree as ET
@@ -27,13 +31,22 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from lipscribe.training_pk import ami_meetings, clean_text, read_words, segment_words
+from lipscribe.training_pk import (
+    ami_meetings,
+    clean_text,
+    crops_file,
+    read_words,
+    scored_rows,
+    segment_words,
+    usr_file,
+)
 
 SR, FPS, PAD = 16000, 25, 0.2
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = bool(os.environ.get("PK_SMOKE"))     # one meeting per split, a little of everything else
 OUT = ROOT / ("data_pk_smoke" if SMOKE else "data_pk")
 RAW = OUT / "raw"
+RUNS = ROOT / os.environ.get("PK_RUNS", "runs_pk")
 AMI = "https://groups.inf.ed.ac.uk/ami"
 FLIX = Path.home() / "Desktop/lipscribe_flix"
 LIPS_CKPT = ROOT / "pretrained/vsr_trlrs2lrs3vox2avsp_base.pth"
@@ -53,6 +66,10 @@ def check_disk() -> None:
         raise SystemExit(f"stopping: only {free:.1f} GB free (need {MIN_FREE_GB})")
 
 
+class NoNetwork(RuntimeError):
+    """A download failed again and again: main() asks to be run later."""
+
+
 def fetch(url: str, dest: Path) -> bool:
     """Resumable download; False if the server does not have the file."""
     if dest.exists():
@@ -61,18 +78,23 @@ def fetch(url: str, dest: Path) -> bool:
     part = dest.with_name(dest.name + ".part")
     for attempt in range(20):
         p = subprocess.Popen(["curl", "-sL", "--fail", "-C", "-", "--speed-limit", "5000", "--speed-time", "60",
-                              "-o", str(part), "-w", "%{http_code}", url], stdout=subprocess.PIPE, text=True)
+                              "-o", str(part), "-w", "%{http_code} %{content_type}", url],
+                             stdout=subprocess.PIPE, text=True)
         while p.poll() is None:          # curl itself gives up on a stalled transfer
             time.sleep(5)
             beat()
-        code = p.stdout.read().strip()
-        if p.returncode == 0:
+        code, _, kind = p.stdout.read().strip().partition(" ")
+        page = code.startswith("2") and "html" in kind.lower()      # a login or error page, not the file
+        if p.returncode == 0 and not page:
             part.rename(dest)
             return True
         if code == "404":
             return False
+        # curl's 33: the server will not resume, so begin again; but a page it did not write is not the file
+        if page != (p.returncode == 33):
+            part.unlink(missing_ok=True)
         time.sleep(min(120, 15 * (attempt + 1)))
-    raise RuntimeError(f"could not download {url}")
+    raise NoNetwork(f"could not download {url}")
 
 
 @contextlib.contextmanager
@@ -128,10 +150,14 @@ def speaker_job(job: dict) -> list[dict]:
     from lipscribe.app import realworld as rwm
     cv2.setNumThreads(1)
     lm = rwm.Landmarker(ROOT / "models/face_landmarker.task")
-    audio, sr = sf.read(job["audio"], dtype="float32")
-    assert sr == SR, (job["audio"], sr)
+    only = job.get("only")                       # crops of these segments only: no audio is read
+    if only is None:
+        audio, sr = sf.read(job["audio"], dtype="float32")
+        assert sr == SR, (job["audio"], sr)
     spans = []
     for k, (start, end, text) in enumerate(job["segments"]):
+        if only is not None and k not in only:
+            continue
         k0 = max(0, int((start - PAD) * FPS))
         n = int(round((end + PAD) * FPS)) - k0
         spans.append({"k": k, "k0": k0, "n": n, "text": text, "frames": []})
@@ -143,12 +169,14 @@ def speaker_job(job: dict) -> list[dict]:
     rows: list[dict] = []
 
     def finish(s: dict) -> None:
-        a = audio[s["k0"] * 640:(s["k0"] + s["n"]) * 640]
-        if len(a) < SR:
-            return
         uid = f"{job['uid']}_{s['k']:04d}"
-        wav = OUT / "ami/audio" / f"{uid}.flac"
-        sf.write(wav, a, SR)
+        wav, dur = "", 0.0
+        if only is None:
+            a = audio[s["k0"] * 640:(s["k0"] + s["n"]) * 640]
+            if len(a) < SR:
+                return
+            wav, dur = OUT / "ami/audio" / f"{uid}.flac", round(len(a) / SR, 2)
+            sf.write(wav, a, SR)
         crops_path = None
         frames = s.pop("frames")
         if len(frames) >= s["n"] * 0.9:
@@ -158,7 +186,7 @@ def speaker_job(job: dict) -> list[dict]:
                 crops_path = OUT / "raw/crops" / f"{uid}.npz"
                 np.savez(crops_path, crops=tr.crops, valid=tr.valid)
         rows.append({"id": uid, "speaker": job["speaker"], "audio": str(wav), "crops": str(crops_path or ""),
-                     "text": s["text"], "dur": round(len(a) / SR, 2)})
+                     "text": s["text"], "dur": dur})
 
     done: set[int] = set()
     if job["video"]:
@@ -189,7 +217,8 @@ def ami_files(meeting: str, speakers: list[dict]) -> list[tuple[str, Path]]:
     return out
 
 
-def prepare_ami(enc: LipEncoder) -> None:
+def annotations() -> tuple[Path, dict[str, list[dict]]]:
+    """The AMI word files and, for each meeting, who sat where."""
     ann = RAW / "ann"
     if not (ann / "corpusResources/meetings.xml").exists():
         beat("AMI annotations")
@@ -201,6 +230,72 @@ def prepare_ami(enc: LipEncoder) -> None:
         speakers[m.get("observation")] = [
             {"agent": s.get("nxt_agent"), "channel": s.get("channel"), "camera": s.get("camera"),
              "name": s.get("global_name")} for s in m.findall("speaker")]
+    return ann, speakers
+
+
+def video_pass(tag: str, want: dict[str, set[int]], handle) -> None:
+    """Fetch the close-up videos again and give handle(id, crops, valid) for the wanted segments.
+
+    want: "<meeting>_<agent>" -> segment numbers. A finished meeting leaves ami/<tag>/<meeting>.done.
+    """
+    marks = OUT / "ami" / tag
+    marks.mkdir(parents=True, exist_ok=True)
+    (RAW / "crops").mkdir(parents=True, exist_ok=True)
+    meetings = sorted({u.split("_")[0] for u in want})
+    todo = [m for m in meetings if not (marks / f"{m}.done").exists()]
+    if not todo:
+        return
+    ann, speakers = annotations()
+    with mp.get_context("spawn").Pool(4, maxtasksperchild=8) as pool:
+        for i, meeting in enumerate(todo):
+            check_disk()
+            jobs, files = [], []
+            for sp in speakers[meeting]:
+                uid = f"{meeting}_{sp['agent']}"
+                if uid in want:
+                    video = RAW / meeting / f"{meeting}.{sp['camera']}.avi"
+                    files.append((f"{AMI}/AMICorpusMirror/amicorpus/{meeting}/video/{video.name}", video))
+                    words = ann / "words" / f"{meeting}.{sp['agent']}.words.xml"
+                    jobs.append({"uid": uid, "speaker": sp["name"], "audio": "", "video": str(video),
+                                 "only": want[uid], "segments": segment_words(read_words(words))})
+            with ThreadPoolExecutor(4) as ex:
+                got = list(ex.map(lambda f: fetch(*f), files))
+            n = 0
+            try:
+                for rows in pool.imap_unordered(speaker_job, [j for j, ok in zip(jobs, got) if ok]):
+                    for r in rows:
+                        if r["crops"]:
+                            z = np.load(r["crops"])
+                            handle(r["id"], z["crops"], z["valid"])
+                            os.remove(r["crops"])
+                            n += 1
+                        beat()
+            except Exception:
+                shutil.rmtree(RAW / meeting, ignore_errors=True)     # a damaged video is fetched again
+                raise
+            shutil.rmtree(RAW / meeting, ignore_errors=True)
+            (marks / f"{meeting}.done").touch()
+            beat(f"{tag} {meeting}: {n} clips, {i + 1}/{len(todo)}")
+
+
+def wanted(rows: list[dict]) -> dict[str, set[int]]:
+    out: dict[str, set[int]] = {}
+    for r in rows:
+        uid, k = r["id"].rsplit("_", 1)
+        out.setdefault(uid, set()).add(int(k))
+    return out
+
+
+def save_crops(uid: str, crops, valid) -> None:
+    path = crops_file(OUT, uid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.npz")
+    np.savez_compressed(tmp, crops=np.asarray(crops, np.uint8), valid=np.asarray(valid, bool))
+    tmp.rename(path)
+
+
+def prepare_ami(enc: LipEncoder) -> None:
+    ann, speakers = annotations()
     (OUT / "ami/audio").mkdir(parents=True, exist_ok=True)
     (OUT / "ami/lips").mkdir(parents=True, exist_ok=True)
     (RAW / "crops").mkdir(parents=True, exist_ok=True)
@@ -238,6 +333,8 @@ def prepare_ami(enc: LipEncoder) -> None:
                 if crops:
                     z = np.load(crops)
                     r["lips"] = save_lips(enc, z["crops"], z["valid"], OUT / "ami/lips" / f"{r['id']}.npz")
+                    if split != "train":
+                        save_crops(r["id"], z["crops"], z["valid"])
                     os.remove(crops)
                 beat()
             write_manifest(f"ami/{meeting}", rows)
@@ -313,17 +410,20 @@ def prepare_rirs(n: int = 800) -> None:
     write_manifest("rirs", rows)
 
 
-# ------------------------------------------------------------------ the existing film and TED clips
+# ------------------------------------------------------------------ the existing film clips
 
-def prepare_eval(enc: LipEncoder) -> None:
+def prepare_eval(enc: LipEncoder | None) -> None:
+    """Film clips; with enc=None only their mouth crops (an earlier run kept none)."""
     from lipscribe.data.dataset import GridDataset
     sets = {"film_val": ("data/flix_v4c/film_val.csv", "data/flix_v4c/splits.csv", "val"),
-            "ted_val": ("data/flix_v5/ted_val.csv", "data/flix_v5/splits.csv", "val"),
-            "film_test": ("data/flix_v4c/flix_test.csv", "data/flix_v4/splits.csv", "test"),
-            "ted_test": ("data/flix_v5/ted_test.csv", "data/flix_v5/splits.csv", "test")}
+            "film_test": ("data/flix_v4c/flix_test.csv", "data/flix_v4/splits.csv", "test")}
     here = os.getcwd()
     for name, (man, splits, part) in sets.items():
-        if (OUT / f"{name}.jsonl").exists():
+        done = OUT / (f"{name}.jsonl" if enc else f"{name}.crops")
+        if done.exists():
+            continue
+        if not (FLIX / man).is_file() or not (FLIX / splits).is_file():
+            beat(f"{name}: {FLIX / man} is missing, going on without these film clips")
             continue
         os.chdir(FLIX)                     # the manifests use paths relative to this folder
         try:
@@ -334,6 +434,12 @@ def prepare_eval(enc: LipEncoder) -> None:
             for i in range(min(len(d), 30) if SMOKE else len(d)):
                 it = d[i]
                 uid = d.rows[i]["utt_id"]
+                if "_ted_" in f"_{uid}_":
+                    raise SystemExit(f"{name}: {uid} is a TED clip")
+                save_crops(uid, it["video"], it["video_valid"])
+                beat()
+                if enc is None:
+                    continue
                 a = np.asarray(it["audio"], np.float32)
                 a = a / max(1.0, float(np.abs(a).max()) * 1.001)
                 wav = OUT / name / f"{uid}.flac"
@@ -341,16 +447,67 @@ def prepare_eval(enc: LipEncoder) -> None:
                 lips = save_lips(enc, np.asarray(it["video"]), np.asarray(it["video_valid"]), OUT / name / f"{uid}.npz")
                 rows.append({"id": uid, "speaker": d.rows[i].get("speaker", ""), "audio": str(wav), "lips": lips,
                              "text": clean_text(d.rows[i]["transcript"]), "dur": round(len(a) / SR, 2)})
-                beat()
         finally:
             os.chdir(here)
-        write_manifest(name, rows)
-        beat(f"{name}: {len(rows)} clips")
+        if enc:
+            write_manifest(name, rows)
+        (OUT / f"{name}.crops").touch()
+        beat(f"{name}: {len(d)} clips")
+
+
+# ------------------------------------------------------------------ for USR 2.0
+
+def make_crops() -> None:
+    """Crops of the clips that are scored: fetched again if an earlier run did not keep them."""
+    prepare_eval(None)
+    rows = [r for name in ("ami_dev", "ami_test") for r in scored_rows(OUT, name)
+            if r["lips"] and not crops_file(OUT, r["id"]).exists()]
+    video_pass("crops", wanted(rows), save_crops)
+    beat("crops ready")
+
+
+def make_usr_features() -> None:
+    """USR 2.0 lip features of the AMI training clips and of every scored clip."""
+    from lipscribe.models.usr2 import USR2
+    size = json.loads((RUNS / "lips/compare.json").read_text())["size"]
+    model = USR2(ROOT / "pretrained" / f"usr2_{size}.pth", size)
+
+    def save(uid: str, crops, valid) -> None:
+        path = usr_file(OUT, size, uid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp.npz")
+        np.savez(tmp, feats=model.features(crops).cpu().numpy().astype(np.float16), valid=np.asarray(valid, bool))
+        tmp.rename(path)
+
+    for name in ("ami_dev", "film_val", "ami_test", "film_test"):
+        for r in scored_rows(OUT, name):
+            src = crops_file(OUT, r["id"])
+            if src.exists() and not usr_file(OUT, size, r["id"]).exists():
+                z = np.load(src)
+                save(r["id"], z["crops"], z["valid"])
+                beat()
+    rows = [json.loads(line) for line in (OUT / "ami_train.jsonl").read_text().splitlines()]
+    rows = [r for r in rows if r["lips"] and not usr_file(OUT, size, r["id"]).exists()]
+    video_pass(f"usr_{size}", wanted(rows), save)
+    beat("USR 2.0 features ready")
 
 
 def main() -> None:
+    try:
+        prepare()
+    except NoNetwork as e:
+        print(f"{e}; trying again later", flush=True)
+        sys.exit(75)
+
+
+def prepare() -> None:
     (ROOT / "logs/train").mkdir(parents=True, exist_ok=True)
     OUT.mkdir(exist_ok=True)
+    part = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if part != "all":
+        {"crops": make_crops, "usr": make_usr_features}[part]()
+        shutil.rmtree(RAW, ignore_errors=True)
+        return
     enc = LipEncoder()
     prepare_eval(enc)
     prepare_rirs()

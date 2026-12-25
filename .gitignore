@@ -83,3 +83,5 @@ tectonic.zip
 # Parakeet training output (scripts/pk_data.py, scripts/pk_train.py)
 /data_pk*/
 /runs_pk*/
+/weights_inbox/
+/pk_selftest_*/
